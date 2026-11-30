@@ -169,6 +169,7 @@ def main():
             if MIXTO and hechos == 10: print("\n——— Los 10 primeros ya se hicieron de verdad. Los siguientes son SIMULADOS (no escribe nada) ———")
             if PRUEBA or (MIXTO and hechos >= 10):
                 if quiere: r = respuesta(ultimas); ultimas = (ultimas + [r])[-4:]; print(f"  → contestaría: \"{r}\"")
+                elif re.search(r"@te\.?importamos", t["texto"], re.I) or (t["texto"].rstrip().endswith("?") and not t["texto"].startswith("@")): print("  → pregunta para nosotros: la dejaría para que la contestes vos")
                 else: print("  → lo marcaría como resuelto (no contesta)")
                 hechos += 1
                 card.evaluate("n => n.setAttribute('data-ti-hecho','1')"); pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}'); continue
@@ -183,6 +184,8 @@ def main():
                 if b:
                     try: b.click()
                     except Exception: pass
+            elif re.search(r"@te\.?importamos", t["texto"], re.I) or (t["texto"].rstrip().endswith("?") and not t["texto"].startswith("@")):
+                print("  → es una pregunta para nosotros: la dejo sin resolver para que la contestes vos"); hechos += 1
             else:
                 b = boton_resolver(card)
                 if b:
