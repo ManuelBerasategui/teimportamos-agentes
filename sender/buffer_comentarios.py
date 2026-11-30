@@ -18,8 +18,9 @@ from playwright.sync_api import sync_playwright
 AQUI = Path(__file__).parent
 URL = "https://publish.buffer.com/community"
 PRUEBA = "--prueba" in sys.argv
+MIXTO = "--mixto" in sys.argv          # los primeros 10 de verdad, los 10 siguientes solo simulados
 ABRIR = "--abrir" in sys.argv
-MAX = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--max=")), "10" if "--prueba" in sys.argv else "60"))
+MAX = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--max=")), "20" if "--mixto" in sys.argv else "10" if "--prueba" in sys.argv else "60"))
 
 for _l in (AQUI / ".env").read_text(encoding="utf-8").splitlines() if (AQUI / ".env").exists() else []:
     if "=" in _l and not _l.strip().startswith("#"): _k, _v = _l.split("=", 1); os.environ.setdefault(_k.strip(), _v.strip())
@@ -113,7 +114,7 @@ def boton_resolver(card):
 
 def main():
     with sync_playwright() as p:
-        args = [] if (ABRIR or PRUEBA) else ["--window-position=-2400,0"]
+        args = [] if (ABRIR or PRUEBA or MIXTO) else ["--window-position=-2400,0"]
         ctx = p.chromium.launch_persistent_context(str(AQUI / "perfil_buffer"), headless=False, no_viewport=True, args=args)
         pg = ctx.pages[0] if ctx.pages else ctx.new_page()
         pg.goto(URL)
@@ -135,7 +136,7 @@ def main():
                 try: pg.locator(f"text=/^\\s*{etiqueta}\\s*$/").first.click(timeout=3000); print("Vista: lista de todos los comentarios."); break
                 except Exception: pass
         time.sleep(4)
-        hechos, ultimas, vacio = 0, [], 0
+        hechos, ultimas, vacio, contestados = 0, [], 0, 0
         while hechos < MAX:
             pausa()
             pg.evaluate("() => document.querySelectorAll('[data-ti-card]').forEach(n => n.removeAttribute('data-ti-card'))")
@@ -161,7 +162,8 @@ def main():
                 except Exception: pass
                 pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}'); continue   # comentario nuestro: no se toca
             print(f"\n{t['autor']} ({t['cuenta']}): {t['texto'][:120]}")
-            if PRUEBA:
+            if MIXTO and hechos == 10: print("\n——— Los 10 primeros ya se hicieron de verdad. Los siguientes son SIMULADOS (no escribe nada) ———")
+            if PRUEBA or (MIXTO and hechos >= 10):
                 if quiere: r = respuesta(ultimas); ultimas = (ultimas + [r])[-4:]; print(f"  → contestaría: \"{r}\"")
                 else: print("  → lo marcaría como resuelto (no contesta)")
                 hechos += 1
@@ -171,7 +173,7 @@ def main():
                 if not caja: print("  No encontré dónde escribir. Lo salteo."); pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.remove()", t["idx"]); continue
                 r = respuesta(ultimas); ultimas = (ultimas + [r])[-4:]
                 caja.click(); time.sleep(random.uniform(0.6, 1.4)); tipear(pg, r); time.sleep(random.uniform(0.5, 1.2))
-                pg.keyboard.press("Control+Enter"); print(f"  → respondí: {r} ✅"); hechos += 1
+                pg.keyboard.press("Control+Enter"); print(f"  → respondí: {r} ✅"); hechos += 1; contestados += 1
                 time.sleep(random.uniform(3, 6))
                 b = boton_resolver(card)
                 if b:
@@ -180,14 +182,14 @@ def main():
             else:
                 b = boton_resolver(card)
                 if b:
-                    try: b.click(); print("  → marcado como resuelto ✔")
+                    try: b.click(); print("  → marcado como resuelto ✔"); hechos += 1
                     except Exception: print("  → no pude marcarlo, lo dejo")
-                else: print("  → no encontré el botón de resolver, lo dejo")
+                else: print("  → no encontré el botón de resolver, lo dejo"); hechos += 1
             try: card.evaluate("n => n.setAttribute('data-ti-hecho','1')")
             except Exception: pass
             pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}')
             time.sleep(random.uniform(2, 5))
-        print(f"\nTerminé: {hechos} respuestas.")
+        print(f"\nTerminé: {hechos} comentarios procesados, {contestados} respuestas enviadas.")
         ctx.close()
 
 if __name__ == "__main__":
