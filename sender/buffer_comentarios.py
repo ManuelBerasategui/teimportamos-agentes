@@ -124,6 +124,17 @@ def main():
         try: pg.wait_for_selector('text=/ago|Comments/i', timeout=90000)
         except Exception: sys.exit("No cargó la sección de comentarios. ¿Iniciaste sesión con --abrir?")
         time.sleep(4)
+        # Vista "List" (todos los comentarios seguidos, sin agrupar por post) y pestaña "Comments"
+        for etiqueta in ["Comments", "Comentarios"]:
+            try: pg.get_by_role("tab", name=re.compile(etiqueta, re.I)).first.click(timeout=3000); break
+            except Exception: pass
+        for etiqueta in ["List", "Lista"]:
+            try:
+                pg.get_by_role("button", name=re.compile(rf"^\s*{etiqueta}\s*$", re.I)).first.click(timeout=4000); print("Vista: lista de todos los comentarios."); break
+            except Exception:
+                try: pg.locator(f"text=/^\\s*{etiqueta}\\s*$/").first.click(timeout=3000); print("Vista: lista de todos los comentarios."); break
+                except Exception: pass
+        time.sleep(4)
         hechos, ultimas, vacio = 0, [], 0
         while hechos < MAX:
             pausa()
@@ -134,8 +145,9 @@ def main():
                     try: (AQUI / "buffer_debug.html").write_text(pg.content(), encoding="utf-8"); pg.screenshot(path=str(AQUI / "buffer_debug.png"), full_page=False)
                     except Exception: pass
                 vacio += 1
-                if vacio >= 3: print("No quedan comentarios para procesar. Listo."); break
-                pg.mouse.wheel(0, 1200); time.sleep(3); continue
+                if vacio >= 5: print("No quedan comentarios para procesar. Listo."); break
+                vp = pg.viewport_size or {"width": 1400, "height": 900}
+                pg.mouse.move(vp["width"] // 2, vp["height"] // 2); pg.mouse.wheel(0, 1500); time.sleep(3); continue
             vacio = 0
             t = tarjetas[0]
             card = pg.query_selector(f'[data-ti-card="{t["idx"]}"]')
@@ -143,6 +155,10 @@ def main():
             card.scroll_into_view_if_needed()
             t["texto"] = re.sub(r"^(Open in new tab|Copy link|Abrir en una pestaña nueva|Copiar enlace)\s*", "", re.sub(r"^(Open in new tab|Copy link)\s*", "", t["texto"])).strip()
             quiere = quiere_contacto(t["texto"])
+            if re.search(r"te\.?\s?importamos", t["autor"], re.I) or t["texto"].lower().startswith("like comment from"):
+                try: card.evaluate("n => n.setAttribute('data-ti-hecho','1')")
+                except Exception: pass
+                pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}'); continue   # comentario nuestro: no se toca
             print(f"\n{t['autor']} ({t['cuenta']}): {t['texto'][:120]}")
             if PRUEBA:
                 if quiere: r = respuesta(ultimas); ultimas = (ultimas + [r])[-4:]; print(f"  → contestaría: \"{r}\"")
