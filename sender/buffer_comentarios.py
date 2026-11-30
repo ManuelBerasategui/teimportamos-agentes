@@ -1,0 +1,141 @@
+"""Contesta comentarios en Buffer (Community > Comments, vista List), en segundo plano y escribiendo como una persona.
+
+- A los que piden ("quiero", "info", "precio", "whatsapp", "me pasás el número"...) les contesta variando:
+  "mandame un msj", "escribime al privado", "escribime por dm", "mandame un wsp"...  y manda con Ctrl+Enter.
+- Los demás los marca como resueltos (el botón del tilde "Resolve"). Si no encuentra el botón, los deja y sigue.
+
+Uso:
+  buffer_comentarios.bat                → contesta (ventana fuera de pantalla)
+  python buffer_comentarios.py --abrir  → abre Buffer visible para iniciar sesión (solo la primera vez)
+  python buffer_comentarios.py --prueba → muestra qué haría con cada comentario, sin escribir nada
+Frenar: cerrar la ventana negra o crear un archivo PAUSA en esta carpeta.
+"""
+import random, re, sys, time
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+AQUI = Path(__file__).parent
+URL = "https://publish.buffer.com/community"
+PRUEBA = "--prueba" in sys.argv
+ABRIR = "--abrir" in sys.argv
+MAX = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--max=")), "60"))
+
+QUIERE = re.compile(r"\b(quiero|quero|kiero|info|informaci[oó]n|precio|precios|cu[aá]nto|whats?app|wpp|wsp|n[uú]mero|me pas[aá]s|pasame|interesa|link|c[oó]mo hago|como compro|yo|me sumo|dale)\b", re.I)
+VERBOS = ["mandame", "escribime", "mandanos", "escribinos"]
+CANAL = {"mandame": ["un msj", "un mensaje", "un dm", "un wsp", "un privado"], "mandanos": ["un msj", "un dm", "un wsp"],
+         "escribime": ["al privado", "por dm", "por msj", "al wsp", "por privado"], "escribinos": ["al privado", "por dm", "al wsp"]}
+CIERRE = ["", "", " 🙌", " y te paso todo", " que te paso la info", " y te cuento", " 👌"]
+
+def respuesta(ultimas):
+    for _ in range(20):
+        v = random.choice(VERBOS)
+        t = f"{v} {random.choice(CANAL[v])}{random.choice(CIERRE)}"
+        if random.random() < 0.3: t = t[0].upper() + t[1:]
+        if t not in ultimas: return t
+    return t
+
+def tipear(pg, texto):
+    for ch in texto:
+        pg.keyboard.type(ch)
+        time.sleep(random.uniform(0.05, 0.16))
+        if random.random() < 0.04: time.sleep(random.uniform(0.3, 0.8))
+
+def pausa():
+    while (AQUI / "PAUSA").exists():
+        print("  ⏸ En pausa (borrá el archivo PAUSA para seguir)…"); time.sleep(20)
+
+# Tarjetas de comentario: el bloque que tiene el autor, "ago" y el texto. Se buscan por estructura, no por clases (cambian seguido).
+JS_TARJETAS = r"""() => {
+  const out = [];
+  const nodos = [...document.querySelectorAll('article, li, [class*="omment" i], [data-testid*="comment" i]')];
+  const vistos = new Set();
+  for (const n of nodos) {
+    const t = (n.innerText || '').trim();
+    if (!/\bago\b|hace \d|\d+ ?(d|h|m)\b/i.test(t) || t.length > 700 || t.length < 5) continue;
+    if (n.querySelector('article, [class*="omment" i] [class*="omment" i]') && n.querySelectorAll('[class*="omment" i]').length > 2) continue;
+    if (vistos.has(t)) continue; vistos.add(t);
+    const r = n.getBoundingClientRect(); if (r.height < 40) continue;
+    const lineas = t.split('\n').map(s => s.trim()).filter(Boolean);
+    const i = lineas.findIndex(l => /\bago\b|hace \d/i.test(l));
+    const texto = lineas.slice(i + 1).filter(l => !/^(reply|responder|resolve|like)$/i.test(l)).join(' ');
+    out.push({ idx: out.length, cuenta: lineas[0] || '', autor: (lineas[i] || '').replace(/\s*\d+\s*\w+\s+ago.*/i, ''), texto, y: r.top });
+    n.setAttribute('data-ti-card', String(out.length - 1));
+  }
+  return out;
+}"""
+
+def caja_respuesta(pg, card):
+    sel = 'textarea, [contenteditable="true"], input[type="text"]'
+    c = card.query_selector(sel)
+    if c: return c
+    for b in card.query_selector_all('button'):
+        lab = ((b.get_attribute("aria-label") or "") + " " + (b.inner_text() or "")).lower()
+        if "repl" in lab or "respond" in lab: b.click(); time.sleep(1); break
+    else:
+        card.click(); time.sleep(1.2)
+    return card.query_selector(sel) or pg.query_selector(sel)
+
+def boton_resolver(card):
+    for b in card.query_selector_all('button, [role="button"]'):
+        lab = " ".join(filter(None, [b.get_attribute("aria-label"), b.get_attribute("title"), b.get_attribute("data-tooltip"), b.get_attribute("data-tip")])).lower()
+        if "resolv" in lab: return b
+    return None
+
+def main():
+    with sync_playwright() as p:
+        args = [] if (ABRIR or PRUEBA) else ["--window-position=-2400,0"]
+        ctx = p.chromium.launch_persistent_context(str(AQUI / "perfil_buffer"), headless=False, no_viewport=True, args=args)
+        pg = ctx.pages[0] if ctx.pages else ctx.new_page()
+        pg.goto(URL)
+        if ABRIR:
+            print("Iniciá sesión en Buffer en la ventana que se abrió (solo la primera vez). Cuando veas los comentarios, cerrá esta ventana negra.")
+            input("Enter para cerrar…"); return
+        print("Abriendo Buffer… (si nunca iniciaste sesión, corré primero: python buffer_comentarios.py --abrir)")
+        try: pg.wait_for_selector('text=/ago|Comments/i', timeout=90000)
+        except Exception: sys.exit("No cargó la sección de comentarios. ¿Iniciaste sesión con --abrir?")
+        time.sleep(4)
+        hechos, ultimas, vacio = 0, [], 0
+        while hechos < MAX:
+            pausa()
+            tarjetas = pg.evaluate(JS_TARJETAS)
+            if not tarjetas:
+                vacio += 1
+                if vacio >= 3: print("No quedan comentarios para procesar. Listo."); break
+                pg.mouse.wheel(0, 1200); time.sleep(3); continue
+            vacio = 0
+            t = tarjetas[0]
+            card = pg.query_selector(f'[data-ti-card="{t["idx"]}"]')
+            if not card: pg.mouse.wheel(0, 600); time.sleep(2); continue
+            card.scroll_into_view_if_needed()
+            quiere = bool(QUIERE.search(t["texto"]))
+            print(f"\n{t['autor']} ({t['cuenta']}): {t['texto'][:120]}")
+            if PRUEBA:
+                print("  → contestaría" if quiere else "  → lo marcaría como resuelto")
+                pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.remove()", t["idx"]); continue
+            if quiere:
+                caja = caja_respuesta(pg, card)
+                if not caja: print("  No encontré dónde escribir. Lo salteo."); pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.remove()", t["idx"]); continue
+                r = respuesta(ultimas); ultimas = (ultimas + [r])[-4:]
+                caja.click(); time.sleep(random.uniform(0.6, 1.4)); tipear(pg, r); time.sleep(random.uniform(0.5, 1.2))
+                pg.keyboard.press("Control+Enter"); print(f"  → respondí: {r} ✅"); hechos += 1
+                time.sleep(random.uniform(3, 6))
+                b = boton_resolver(card)
+                if b:
+                    try: b.click()
+                    except Exception: pass
+            else:
+                b = boton_resolver(card)
+                if b:
+                    try: b.click(); print("  → marcado como resuelto ✔")
+                    except Exception: print("  → no pude marcarlo, lo dejo")
+                else: print("  → no encontré el botón de resolver, lo dejo")
+            pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.removeAttribute('data-ti-card')", t["idx"])
+            # que no vuelva a tomar la misma tarjeta si sigue en pantalla
+            pg.evaluate("""(txt) => { for (const n of document.querySelectorAll('article, li, [class*="omment" i]')) if ((n.innerText||'').includes(txt)) n.setAttribute('data-ti-hecho','1'); }""", t["texto"][:60] or t["autor"])
+            pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}')
+            time.sleep(random.uniform(2, 5))
+        print(f"\nTerminé: {hechos} respuestas.")
+        ctx.close()
+
+if __name__ == "__main__":
+    main()
