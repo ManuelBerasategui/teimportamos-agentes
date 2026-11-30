@@ -8,7 +8,7 @@ Uso:
   buffer_comentarios.bat                → contesta (ventana fuera de pantalla)
   python buffer_comentarios.py --abrir  → abre Buffer visible para iniciar sesión (solo la primera vez)
   python buffer_comentarios.py --prueba → muestra qué haría con cada comentario, sin escribir nada
-Frenar: cerrar la ventana negra o crear un archivo PAUSA en esta carpeta.
+Frenar: cerrar la ventana negra o crear un archivo PAUSA_BUFFER en esta carpeta (el PAUSA común es del agente de WhatsApp).
 """
 import random, re, sys, time
 from pathlib import Path
@@ -41,8 +41,8 @@ def tipear(pg, texto):
         if random.random() < 0.04: time.sleep(random.uniform(0.3, 0.8))
 
 def pausa():
-    while (AQUI / "PAUSA").exists():
-        print("  ⏸ En pausa (borrá el archivo PAUSA para seguir)…"); time.sleep(20)
+    while (AQUI / "PAUSA_BUFFER").exists():
+        print("  ⏸ En pausa (borrá el archivo PAUSA_BUFFER para seguir)…"); time.sleep(20)
 
 # Tarjetas de comentario: el bloque que tiene el autor, "ago" y el texto. Se buscan por estructura, no por clases (cambian seguido).
 JS_TARJETAS = r"""() => {
