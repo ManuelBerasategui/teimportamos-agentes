@@ -30,6 +30,9 @@ export async function prepararTablero(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS ventas_ts ON ventas(ts)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS origenes (codigo TEXT PRIMARY KEY, nombre TEXT, canal TEXT, creado INTEGER, quien TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, exp INTEGER)"),
+    // Atribución por evento: un contacto que YA existía y escribe con "(H5)" suma a H5 sin pisar su origen original (w_conv.origen_cod)
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS origen_ev (conv TEXT, codigo TEXT, ts INTEGER, PRIMARY KEY (conv, codigo))"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS origen_ev_cod ON origen_ev(codigo)"),
   ]);
   let completo = true;
   for (const col of ["origen_cod TEXT", "cierre_ts INTEGER", "nota TEXT", "nota_ts INTEGER", "nota_para TEXT", "nota_quien TEXT"]) await env.DB.prepare("ALTER TABLE w_conv ADD COLUMN " + col).run().catch((e) => { if (!columnaYaEsta(e)) completo = false; });
@@ -121,11 +124,13 @@ export async function perdidosAutomaticos(env) {
 // ---------------------------------------------------------------------------
 // Origen del lead: "(H3)" al final del mensaje precargado del link. También reconoce los textos de siempre.
 export async function detectarOrigen(env, limite = 80) {
+  await prepararTablero(env);
+  const cods = Object.fromEntries((await todas(env, "SELECT codigo, canal FROM origenes")).map((o) => [o.codigo, o.canal]));
+  await codigosEnMensajes(env, cods).catch((e) => console.log("origen_ev", e?.message || e));
   const completo = (await kvGet(env, "origen_bf")) === "1";   // después de la primera pasada solo mira los últimos 2 días
   const convs = await todas(env, "SELECT conv, origen FROM w_conv WHERE grupo=0 AND origen_cod IS NULL AND primer_ts>=? ORDER BY primer_ts DESC LIMIT ?", Date.now() - (completo ? 2 : 90) * DIA, limite);
   if (!convs.length && !completo) await kvPut(env, "origen_bf", "1");
   if (!convs.length) return 0;
-  const cods = Object.fromEntries((await todas(env, "SELECT codigo, canal FROM origenes")).map((o) => [o.codigo, o.canal]));
   const ops = [];
   for (const c of convs) {
     const ms = await todas(env, "SELECT texto FROM w_msg WHERE conv=? AND yo=0 AND COALESCE(texto,'')<>'' ORDER BY ts LIMIT 3", c.conv);
@@ -138,6 +143,25 @@ export async function detectarOrigen(env, limite = 80) {
     ops.push(env.DB.prepare("UPDATE w_conv SET origen_cod='', origen=? WHERE conv=?").bind(o || null, c.conv));
   }
   for (let i = 0; i < ops.length; i += 50) await env.DB.batch(ops.slice(i, i + 50));
+  return ops.length;
+}
+
+// Códigos en CUALQUIER mensaje nuevo de un cliente (también de contactos que ya existían): se guarda un evento por chat y código
+// en origen_ev. Avanza por rowid (orden de llegada a D1), no por la hora del mensaje: si el lector se cae y después baja
+// los mensajes atrasados con su hora original, igual se leen. La primera vez arranca desde los últimos 7 días.
+export async function codigosEnMensajes(env, cods, lote = 2000) {
+  if (!Object.keys(cods).length) return 0;
+  const tope = (await env.DB.prepare("SELECT MAX(rowid) r FROM w_msg").first())?.r || 0;
+  let desde = await kvGet(env, "origen_ev_row");
+  if (desde === null) desde = ((await env.DB.prepare("SELECT MIN(rowid) r FROM w_msg WHERE ts>=?").bind(Date.now() - 7 * DIA).first())?.r || tope + 1) - 1;
+  desde = +desde;
+  if (desde >= tope) return 0;
+  const ms = await todas(env, "SELECT rowid r, conv, texto, ts FROM w_msg WHERE rowid>? AND rowid<=? AND grupo=0 AND yo=0 AND texto LIKE '%(%' ORDER BY rowid LIMIT ?", desde, tope, lote);
+  const ops = [];
+  for (const m of ms) for (const [, cod] of String(m.texto || "").matchAll(/\(([A-Z]\d{1,4})\)/g))
+    if (cods[cod]) ops.push(env.DB.prepare("INSERT OR IGNORE INTO origen_ev (conv, codigo, ts) VALUES (?,?,?)").bind(m.conv, cod, m.ts || Date.now()));
+  for (let i = 0; i < ops.length; i += 50) await env.DB.batch(ops.slice(i, i + 50));
+  await kvPut(env, "origen_ev_row", ms.length === lote ? ms[ms.length - 1].r : tope);
   return ops.length;
 }
 
@@ -356,8 +380,16 @@ export async function crearLink(env, b, quien) {
 export const linkDe = (codigo, texto) => `https://wa.me/${NUMERO_805}?text=${encodeURIComponent((String(texto || "").trim() || "Hola! Quiero info para importar") + ` (${codigo})`)}`;
 export async function links(env) {
   await prepararTablero(env);
-  const os = await todas(env, "SELECT o.codigo, o.nombre, o.canal, o.creado, (SELECT COUNT(*) FROM w_conv c WHERE c.origen_cod=o.codigo) leads, (SELECT COUNT(*) FROM ventas v JOIN w_conv c ON c.conv=v.conv WHERE c.origen_cod=o.codigo) ventas FROM origenes o ORDER BY o.creado DESC");
-  return os.map((o) => ({ ...o, link: linkDe(o.codigo) }));
+  // nuevos = chats que empezaron con el código; vuelven = contactos que ya existían y escribieron con el código (origen_ev).
+  // Ventas de los que vuelven: solo las cargadas después de escribir con el código.
+  const ev = "FROM origen_ev e WHERE e.codigo=o.codigo AND NOT EXISTS (SELECT 1 FROM w_conv c WHERE c.conv=e.conv AND c.origen_cod=o.codigo)";
+  const os = await todas(env, `SELECT o.codigo, o.nombre, o.canal, o.creado,
+    (SELECT COUNT(*) FROM w_conv c WHERE c.origen_cod=o.codigo) nuevos,
+    (SELECT COUNT(*) ${ev}) vuelven,
+    (SELECT COUNT(*) FROM ventas v JOIN w_conv c ON c.conv=v.conv WHERE c.origen_cod=o.codigo)
+      + (SELECT COUNT(*) FROM ventas v JOIN origen_ev e ON e.conv=v.conv WHERE e.codigo=o.codigo AND v.ts>=e.ts AND NOT EXISTS (SELECT 1 FROM w_conv c WHERE c.conv=e.conv AND c.origen_cod=o.codigo)) ventas
+    FROM origenes o ORDER BY o.creado DESC`);
+  return os.map((o) => ({ ...o, leads: o.nuevos + o.vuelven, link: linkDe(o.codigo) }));
 }
 
 // ---------------------------------------------------------------------------
@@ -427,7 +459,7 @@ export async function guardarStudio(env, b) {
       vistas=MAX(COALESCE(excluded.vistas,0), COALESCE(tt_posts.vistas,0)), likes=MAX(COALESCE(excluded.likes,0), COALESCE(tt_posts.likes,0)), comentarios=MAX(COALESCE(excluded.comentarios,0), COALESCE(tt_posts.comentarios,0)),
       compartidos=MAX(COALESCE(excluded.compartidos,0), COALESCE(tt_posts.compartidos,0)), guardados=MAX(COALESCE(excluded.guardados,0), COALESCE(tt_posts.guardados,0)),
       tiempo_ms=COALESCE(excluded.tiempo_ms, tt_posts.tiempo_ms), completado=COALESCE(excluded.completado, tt_posts.completado), actualizado=excluded.actualizado, fuente='studio'`)
-      .bind(String(v.id), ts, v.link || `https://www.tiktok.com/@te.importamos.arg/video/${v.id}`, String(v.texto || "").slice(0, 600), num(v.duracion), String(v.portada || "").slice(0, 500),
+      .bind(String(v.id), ts, v.link || `https://www.tiktok.com/@te.importamos/video/${v.id}`, String(v.texto || "").slice(0, 600), num(v.duracion), String(v.portada || "").slice(0, 500),
         num(v.vistas), num(v.likes), num(v.comentarios), num(v.compartidos), num(v.guardados), num(b?.seguidores), ahora, num(v.tiempo_ms), v.completado != null ? Number(v.completado) : null);
   });
   for (let i = 0; i < ops.length; i += 50) await env.DB.batch(ops.slice(i, i + 50));

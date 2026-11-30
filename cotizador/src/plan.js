@@ -29,6 +29,34 @@ export const PALABRAS = {
   cuenta: { que: "CUENTA (historia jue)", re: /\bcuenta\b/i, corto: true },
   cupo: { que: "CUPO (historia sáb)", re: /\bcupo\b/i, corto: true },
 };
+// Palabras que los videos piden COMENTAR en el cierre ("comentá PRECIO", "comentá DÍA y el producto"; plan 1-6/12).
+// Se cuentan en los comentarios de Instagram (ig_comentarios) y en los chats privados del 805. Solo mensajes cortos
+// (la palabra sola o con el producto, hasta 40 letras): un "cuál es el precio del envío?" en medio de una charla no cuenta.
+// DÍA tiene que ir al principio (si no, cuenta cada "buen día"). TikTok: sus comentarios todavía no se leen.
+export const FAMILIAS = {
+  precio: { que: "PRECIO", re: /\bprecios?\b/i },
+  combo: { que: "COMBO", re: /\bcombos?\b/i },
+  dia: { que: "DÍA", re: /^[^a-z0-9áéíóúñ]*d[ií]a\b/i },
+  lista: { que: "LISTA", re: /\blistas?\b/i },
+  whatsapp: { que: "WHATSAPP", re: /\bwh?ats?h?app?\b|\bwpp\b|\bwsp\b|\bwhats\b/i },
+};
+// msgs: filas de w_msg (conv, yo, texto, ts); comentarios: filas de ig_comentarios (usuario, media, texto, ts).
+// Cuenta CHATS distintos y COMENTARIOS distintos (un usuario por video) por familia.
+export function contarFamilias(msgs, comentarios = []) {
+  const chats = {}, coms = {}, total = {}, visto = new Set();
+  const suma = (o, k) => { o[k] = (o[k] || 0) + 1; total[k] = (total[k] || 0) + 1; };
+  const familias = (t) => Object.entries(FAMILIAS).filter(([, f]) => t.length <= 40 && f.re.test(t)).map(([k]) => k);
+  for (const m of msgs) {
+    if (m.yo) continue;
+    const t = String(m.texto || "").trim(); if (!t) continue;
+    for (const k of familias(t)) { const c = "c|" + k + "|" + m.conv; if (!visto.has(c)) { visto.add(c); suma(chats, k); } }
+  }
+  for (const c of comentarios) {
+    const t = String(c.texto || "").trim(); if (!t) continue;
+    for (const k of familias(t)) { const id = "i|" + k + "|" + (c.usuario || c.id) + "|" + (c.media || ""); if (!visto.has(id)) { visto.add(id); suma(coms, k); } }
+  }
+  return { chats, comentarios: coms, total };
+}
 // msgs: filas de w_msg (conv, yo, texto, ts). Cuenta CHATS (no mensajes) por palabra y por día.
 export function contarCampana(msgs, primerTs = {}) {
   const porDia = {}, total = {}, nuevos = {};

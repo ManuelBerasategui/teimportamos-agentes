@@ -8,6 +8,7 @@
 // subtítulos (lo que se dice en el video). El agente de Redes de la mesa los cruza con lo que publicamos nosotros.
 // El costo se suma al mismo tope mensual de Apify (MAX_USD_MES) que el buscador y el TikTok propio.
 // ============================================================================
+import { usuarioTikTok } from "./tiktok.js";
 
 export const VIRALES = {
   actor: "clockworks~tiktok-scraper",
@@ -106,7 +107,7 @@ export async function vueltaVirales(env, { apify, gastoMes, topeMes, ahora = Dat
       let guardados = 0, leidos = 0;
       if (s.j.data.defaultDatasetId) {
         const d = await apify(env, `/datasets/${s.j.data.defaultDatasetId}/items?clean=true&limit=400`);
-        if (d.ok && Array.isArray(d.j)) { leidos = d.j.length; guardados = await guardarVirales(env, d.j, { propio: env.TIKTOK_USUARIO || "te.importamos.arg", ahora, leerSubs }); }
+        if (d.ok && Array.isArray(d.j)) { leidos = d.j.length; guardados = await guardarVirales(env, d.j, { propio: usuarioTikTok(env), ahora, leerSubs }); }
       }
       await env.DB.prepare("DELETE FROM kv WHERE k='vir_run'").run();
       await kvPut(env, "vir_ultimo", JSON.stringify({ ts: ahora, estado: est, leidos, guardados, costo }));

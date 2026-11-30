@@ -396,7 +396,7 @@ function cargarLinks() {
   api("links").then(function (d) {
     var c = d.canales || {}; $("#lCan").innerHTML = Object.keys(c).map(function (k) { return '<option value="' + k + '">' + esc(c[k]) + "</option>"; }).join("");
     $("#lLista").innerHTML = (d.links || []).map(function (l) {
-      return '<div class="card"><div class="top"><b>' + esc(l.nombre) + '</b><span class="tag">' + esc(l.codigo) + '</span><span class="mu">' + esc(l.canal) + " · " + l.leads + " chats · " + l.ventas + ' ventas</span></div><div class="link">' + esc(l.link) + '</div><div class="acc"><button class="b" data-copiar="' + esc(l.link) + '">Copiar link</button></div></div>';
+      return '<div class="card"><div class="top"><b>' + esc(l.nombre) + '</b><span class="tag">' + esc(l.codigo) + '</span><span class="mu">' + esc(l.canal) + " · " + l.leads + " chats" + (l.vuelven ? " (" + l.vuelven + " ya eran contactos)" : "") + " · " + l.ventas + ' ventas</span></div><div class="link">' + esc(l.link) + '</div><div class="acc"><button class="b" data-copiar="' + esc(l.link) + '">Copiar link</button></div></div>';
     }).join("") || '<div class="vacio">Todavía no hay links.</div>';
   });
 }

@@ -123,7 +123,7 @@ export async function resumenTikTok(env, ahora = Date.now()) {
   const rel = (v) => (v == null || !med ? null : Math.round((v / med) * 10) / 10);
   const base = v7.length ? v7 : tt.slice(0, 10);
   return {
-    hay_datos: tt.length > 0, usuario: env.TIKTOK_USUARIO || "te.importamos.arg",
+    hay_datos: tt.length > 0, usuario: env.TIKTOK_USUARIO && env.TIKTOK_USUARIO !== "te.importamos.arg" ? env.TIKTOK_USUARIO : "te.importamos",   // la cuenta pasó de @te.importamos.arg a @te.importamos
     seguidores: segHoy, seguidores_cambio: cta && antes ? cta.seguidores - antes.seguidores : null, likes_total: cta?.likes_total || null,
     videos7: v7.length, videos7_ant: v7ant.length,
     vistas7: v7.length ? suma(v7, "vistas") : null, vistas7_cambio: v7.length && v7ant.length ? pct(suma(v7, "vistas"), suma(v7ant, "vistas")) : null,
@@ -1053,7 +1053,7 @@ function cargarResumen() {   cargarCal(); cargarTikTok();
 function cargarTikTok() {
   api("tiktok").then(function (t) {
     var e = t.estado || {}, u = e.ultimo;
-    $("#ttUser").textContent = "@" + (t.usuario || "te.importamos.arg"); $("#ttUser").href = "https://www.tiktok.com/@" + (t.usuario || "te.importamos.arg");
+    $("#ttUser").textContent = "@" + (t.usuario || "te.importamos"); $("#ttUser").href = "https://www.tiktok.com/@" + (t.usuario || "te.importamos");
     $("#ttSync").textContent = e.leyendo ? "Leyendo ahora…" : e.pedido ? "Pedido, arranca en minutos" : u && u.ts ? "Actualizado " + hace(u.ts) : "";
     var av = e.aviso ? e.aviso.texto : (!t.hay_datos && !e.leyendo && !e.pedido ? "Todavía no hay datos de TikTok. Se leen solos cada 2 días a las 6, o tocá Actualizar TikTok." : "");
     $("#ttAviso").style.display = av ? "" : "none"; $("#ttAviso").textContent = String(av || "").replace(/^TikTok:\s*/, "");

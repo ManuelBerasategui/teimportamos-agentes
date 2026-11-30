@@ -12,7 +12,8 @@ import { esBotTexto, plantillaSeg } from "./lector.js";
 import { podarIdeas, parecidas } from "./clasificar.js";
 import { esCierre } from "./cierre.js";
 import { fotoWeb, FOTO_CADA_DIAS } from "./posthog.js";
-import { contarCampana, resumenPlanilla, textoPlanilla, textoPlan, sembrarPlan } from "./plan.js";
+import { contarCampana, contarFamilias, FAMILIAS, resumenPlanilla, textoPlanilla, textoPlan, sembrarPlan } from "./plan.js";
+import { FORMATOS } from "./redes.js";
 
 const AR = 3 * 3600e3, DIA = 86400e3, H = 3600e3;
 const inicioDia = (dia) => Date.parse(dia + "T00:00:00Z") + AR;
@@ -27,6 +28,46 @@ const fecha = (ts) => new Date(ts - AR).toISOString().slice(5, 10).split("-").re
 const corto = (t, n = 200) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
 const RE_PREGUNTA = /\?|pas[aá]me|mand[aá]me|cu[aá]nto|precio|quiero|necesito|ten[eé]s|tienen|cuando|cómo|como es|me pod[eé]s|se puede/i;
 const claveML = (s) => corto(String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(), 80);
+
+// ---------------------------------------------------------------------------
+// LECTURA DE WHATSAPP CAÍDA: si el lector del 805 no guarda mensajes hace más de 6 h (LECTOR_CAIDO_H), los chats, cotizaciones,
+// seguimientos, ventas detectadas y palabras clave de esos días NO son reales (el 23/11 a las 10:28 se cortó y la mesa leyó
+// "cero chats" como caída del negocio). Mientras está caída: los informes lo dicen en una línea, nadie saca conclusiones de chats
+// ni ventas, no se crean hipótesis con esas métricas y las que vencen van a sin_datos (nunca a fallida). Cada caída queda en
+// kv lector_caidas ({desde, hasta}); una hipótesis cuyo período se cruzó con una caída tampoco se evalúa.
+const fechaHora = (ts) => { const d = new Date(ts - AR).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
+const SIN_LECTOR = new Set(["planilla_pedidos_7d", "planilla_ganancia_7d"]);   // salen de la planilla Pedidos, no del lector
+export const dependeWhatsApp = (metrica) => !SIN_LECTOR.has(metrica);
+export async function estadoLector(env, ultimo, ahora = Date.now()) {
+  const umbral = +(env.LECTOR_CAIDO_H || 6);
+  const horas = ultimo ? (ahora - ultimo) / H : null;
+  const caido = horas != null && horas > umbral;   // sin ningún mensaje guardado (base nueva) no hay con qué comparar
+  let caidas = []; try { caidas = JSON.parse((await kvGet(env, "lector_caidas")) || "[]"); } catch {}
+  const abierta = caidas.find((c) => !c.hasta);
+  let cambio = false;
+  if (caido && !abierta) { caidas.push({ desde: ultimo, hasta: null }); cambio = true; }
+  else if (!caido && abierta && horas != null) { abierta.hasta = ahora; cambio = true; }
+  if (cambio) await kvPut(env, "lector_caidas", JSON.stringify(caidas.slice(-20))).catch(() => {});
+  const desde = caido ? (caidas.find((c) => !c.hasta)?.desde || ultimo) : null;
+  return { ultimo: ultimo || 0, horas: horas == null ? null : Math.round(horas * 10) / 10, caido, desde, desde_txt: desde ? fechaHora(desde) : "", caidas };
+}
+export const avisoLector = (l) => (l?.caido ? `Lectura de WhatsApp caída desde ${l.desde_txt}` : "");
+const cruzaCaida = (caidas, a, b) => (caidas || []).find((c) => c.desde < b && (c.hasta || Infinity) > a) || null;
+// Una sola vez: las hipótesis que vencieron el 27/11/2026 se midieron con el lector caído desde el 23/11 10:28
+const CAIDA_2311 = Date.parse("2026-11-23T10:28:00-03:00");
+async function corregirHipotesisCaida(env) {
+  if (await kvGet(env, "hip_caida_2711")) return 0;
+  const xs = await todas(env, "SELECT id, texto, metrica, estado, resultado FROM mesa_hip WHERE vence='2026-11-27' AND estado IN ('fallida','cumplida')");
+  const ops = [], memos = await todas(env, "SELECT id, texto FROM ag_mem WHERE tipo='aprendizaje' AND ts>=?", CAIDA_2311);
+  for (const x of xs.filter((x) => dependeWhatsApp(x.metrica))) {
+    ops.push(env.DB.prepare("UPDATE mesa_hip SET estado='sin_datos', resultado=? WHERE id=?").bind(`Sin datos: se midió con la lectura de WhatsApp caída desde ${fechaHora(CAIDA_2311)} (había quedado ${x.estado}: ${corto(x.resultado, 160)})`, x.id));
+    const viejo = `Hipótesis ${x.estado}: "${corto(x.texto, 120)}"`;
+    for (const m of memos) if (String(m.texto).startsWith(viejo)) ops.push(env.DB.prepare("UPDATE ag_mem SET texto=? WHERE id=?").bind(`Hipótesis sin_datos (medida con la lectura de WhatsApp caída desde ${fechaHora(CAIDA_2311)}; no es un resultado): "${corto(x.texto, 120)}"`, m.id));
+  }
+  if (ops.length) await env.DB.batch(ops);
+  await kvPut(env, "hip_caida_2711", String(Date.now()));
+  return ops.length;
+}
 
 // Las puntuaciones comparan señales públicas observadas; no representan unidades vendidas.
 function recomendarML(rows, feedback, ahora = Date.now()) {
@@ -89,6 +130,25 @@ export async function prepararMesa(env) {
 }
 
 // ---------------------------------------------------------------------------
+// HISTORIAL DE REELS PROPIOS (90 días, ig_posts): por formato, mediana de vistas y % de guardados y compartidos sobre vistas
+// (mediana por reel, para que un viral no tape al resto), y los virales propios contra la mediana general.
+export function resumenReels(posts) {
+  const ps = (posts || []).filter((p) => p.vistas != null || p.alcance != null).map((p) => ({ ...p, v: p.vistas ?? p.alcance ?? 0 }));
+  const r1 = (x) => (x == null ? null : Math.round(x * 100) / 100);
+  const pctDe = (p, k) => (p.v ? (100 * (p[k] || 0)) / p.v : null);
+  const nombre = (f) => FORMATOS[f || "sin_clasificar"] || (f ? f : "Sin clasificar");
+  const med = mediana(ps.map((p) => p.v));
+  const g = {}; for (const p of ps) (g[p.formato || "sin_clasificar"] ||= []).push(p);
+  const txt = (p) => corto(p.gancho || p.texto, 60);
+  const por_formato = Object.entries(g).map(([f, l]) => {
+    const mejor = l.reduce((a, b) => (b.v > a.v ? b : a));
+    return { formato: f, nombre: nombre(f), reels: l.length, mediana_vistas: mediana(l.map((p) => p.v)), guardados_pct: r1(mediana(l.map((p) => pctDe(p, "guardados")))), compartidos_pct: r1(mediana(l.map((p) => pctDe(p, "compartidos")))), mejor: { fecha: fecha(mejor.ts), texto: txt(mejor), vistas: mejor.v } };
+  }).sort((a, b) => (b.mediana_vistas || 0) - (a.mediana_vistas || 0));
+  const virales = [...ps].sort((a, b) => b.v - a.v).slice(0, 5).map((p) => ({ fecha: fecha(p.ts), texto: txt(p), formato: p.formato || "sin_clasificar", nombre: nombre(p.formato), vistas: p.v, veces: med ? Math.round((p.v / med) * 10) / 10 : null, guardados_pct: r1(pctDe(p, "guardados")), compartidos_pct: r1(pctDe(p, "compartidos")) }));
+  return { reels: ps.length, mediana_vistas: med, por_formato, virales };
+}
+
+// ---------------------------------------------------------------------------
 // MÉTRICAS: nombre → cómo se calcula a partir de los hechos. Las hipótesis solo pueden usar estas.
 export const METRICAS = {
   chats_nuevos_7d: { que: "chats nuevos en 7 días", mejor: "sube", muestra: (h) => h.embudo.v7.nuevos, f: (h) => h.embudo.v7.nuevos },
@@ -110,6 +170,7 @@ export const METRICAS = {
   kw_nfc_7d: { que: "chats privados que escribieron NFC (7 días)", mejor: "sube", muestra: () => Infinity, f: (h) => h.campana?.total.nfc || 0 },
   kw_mallas_7d: { que: "chats privados que escribieron MALLAS (7 días)", mejor: "sube", muestra: () => Infinity, f: (h) => h.campana?.total.mallas || 0 },
   kw_combos_7d: { que: "chats privados que escribieron COMBOS (7 días)", mejor: "sube", muestra: () => Infinity, f: (h) => h.campana?.total.combos || 0 },
+  ...Object.fromEntries(Object.entries(FAMILIAS).map(([k, f]) => [`kw_${k}_7d`, { que: `chats privados y comentarios de Instagram que escribieron ${f.que} (7 días; mensajes cortos)`, mejor: "sube", muestra: () => Infinity, f: (h) => h.familias?.total[k] || 0 }])),
   kw_historias_7d: { que: "chats que escribieron RESERVO, CUENTA o CUPO por las historias (7 días)", mejor: "sube", muestra: () => Infinity, f: (h) => h.campana?.total.historias || 0 },
   planilla_pedidos_7d: { que: "pedidos anotados en la planilla Pedidos (7 días)", mejor: "sube", muestra: () => Infinity, f: (h) => (h.planilla?.actualizado ? h.planilla.v7.n : null) },
   planilla_ganancia_7d: { que: "ganancia en miles de ARS de la planilla Pedidos (7 días)", mejor: "sube", muestra: () => Infinity, f: (h) => (h.planilla?.actualizado ? h.planilla.v7.ganancia / 1000 : null) },
@@ -144,6 +205,12 @@ export async function hechos(env, { dias = 14 } = {}) {
     todas(env, "SELECT agente, texto, estado, nota FROM mesa_ideas ORDER BY ts DESC LIMIT 60"),
     kvGet(env, "posthog_foto"),
   ]);
+  // Historial propio de 90 días (lo mismo que /panel/api/redes/reels?dias=90) y comentarios de Instagram de 7 días
+  const [ig90, coms7] = await Promise.all([
+    todas(env, "SELECT id, ts, texto, formato, gancho, alcance, vistas, guardados, compartidos, comentarios FROM ig_posts WHERE ts>=? AND tipo='REELS' ORDER BY ts", ahora - 90 * DIA),
+    todas(env, "SELECT id, media, usuario, texto, ts FROM ig_comentarios WHERE ts>=?", s7),
+  ]);
+  const lector = await estadoLector(env, (await env.DB.prepare("SELECT MAX(ts) t FROM w_msg").first().catch(() => null))?.t || 0, ahora);
   const porConv = Object.fromEntries(convs.map((c) => [c.conv, c]));
   const activo = (c) => !["perdido", "vendido", "no_cliente"].includes(c.etapa);
 
@@ -331,8 +398,10 @@ export async function hechos(env, { dias = 14 } = {}) {
   const ideas = { podadas: ideasPrev.filter((i) => i.estado === "podada").slice(0, 10).map((i) => corto(i.texto, 100) + (i.nota ? ` (${corto(i.nota, 60)})` : "")), utiles: ideasPrev.filter((i) => i.estado === "util" || i.estado === "hecha").slice(0, 8).map((i) => corto(i.texto, 140)), descartadas: ideasPrev.filter((i) => i.estado === "descartada").slice(0, 10).map((i) => corto(i.texto, 110) + (i.nota ? ` (motivo: ${corto(i.nota, 80)})` : "")), abiertas: ideasPrev.filter((i) => i.estado === "nueva").slice(0, 12).map((i) => corto(i.texto, 110)) };
   let web = null; try { const w = webRaw ? JSON.parse(webRaw) : null; if (w?.texto) web = { dia: w.dia, dias: w.dias, texto: w.texto, avisos: w.avisos || [] }; } catch {}
   const campana = contarCampana(msgs7, Object.fromEntries(convs.map((c) => [c.conv, c.primer_ts])));
+  const familias = contarFamilias(msgs7, coms7);
+  redes.historial_90d = resumenReels(ig90);
   const planilla = await resumenPlanilla(env).catch(() => null);
-  return { hoy, generado: ahora, campana, planilla, web, ideas, esperando_total: esperando, embudo, perfiles, respuesta, pendientes, cotizaciones, seguimientos, prospeccion, productos, cupos: cuposR, redes, ventas, equipo, memoria: mem.map((m) => ({ tipo: m.tipo, texto: corto(m.texto, 160) })), ml, convs_30d: convs.length };
+  return { hoy, generado: ahora, lector, campana, familias, planilla, web, ideas, esperando_total: esperando, embudo, perfiles, respuesta, pendientes, cotizaciones, seguimientos, prospeccion, productos, cupos: cuposR, redes, ventas, equipo, memoria: mem.map((m) => ({ tipo: m.tipo, texto: corto(m.texto, 160) })), ml, convs_30d: convs.length };
 }
 
 // Muestras de charlas reales (para que el agente de WhatsApp lea cómo hablamos, no solo los números)
@@ -355,6 +424,8 @@ export async function muestrasChats(env, h, { max = 12 } = {}) {
 // Los hechos en texto compacto (lo que lee cada agente)
 export function textoHechos(h, partes = ["embudo", "whatsapp", "redes", "productos", "web"]) {
   const L = [];
+  if (h.lector?.caido) L.push(`ATENCIÓN: ${avisoLector(h.lector).toUpperCase()} (hace ${Math.round(h.lector.horas)} h que no entra ningún mensaje). Los chats, cotizaciones, seguimientos, ventas detectadas, palabras clave y orígenes desde esa hora NO son reales: son lo que el lector no vio. No saques conclusiones de chats ni de ventas, no digas que bajaron las consultas, no propongas hipótesis con esas métricas. Empezá tu resumen con "${avisoLector(h.lector)}". Redes (vistas, guardados, compartidos) y la web sí se pueden leer.`);
+  else { const c = cruzaCaida(h.lector?.caidas, (h.generado || Date.now()) - 14 * DIA, h.generado || Date.now()); if (c) L.push(`OJO: la lectura de WhatsApp estuvo caída del ${fechaHora(c.desde)} al ${fechaHora(c.hasta)}: los chats y ventas de esos días están incompletos; no los compares contra otros días.`); }
   const e = h.embudo;
   if (partes.includes("embudo")) {
     L.push(textoPlan(h, medir));
@@ -394,6 +465,13 @@ export function textoHechos(h, partes = ["embudo", "whatsapp", "redes", "product
     const r = h.redes;
     L.push(`VIDEOS INSTAGRAM (asociación temporal, no prueba causal): cada chat se cuenta como máximo para el reel previo más reciente; la ventana debe completar 48 h. Base diaria ${r.base_diaria}; ${r.videos_maduros} videos maduros · ${r.chats_ab_asociados} chats A/B asociados · ${r.cotizados_asociados} cotizados · ${r.ventas_confirmadas_asociadas} ventas confirmadas. Detalle: ${r.videos.map((v) => `${v.fecha} [${v.formato}] gancho "${v.gancho}" · vistas ${n0(v.vistas)} · guardados ${n0(v.guardados)} · compartidos ${n0(v.compartidos)} · ${v.seg_vistos ?? "-"} s vistos · ventana ${v.maduro ? "completa" : "abierta"} · chats en 48 h ${v.chats_48h ?? "en curso"} · chats únicos asociados ${v.chats_asociados} (A/B ${v.chats_ab}, cotizados en esa ventana ${v.cotizados_asociados}, ventas confirmadas ${v.ventas_confirmadas_asociadas}, chats por encima de la base ${v.chats_sobre_base_48h ?? "-"})`).join(" | ") || "sin videos"}`);
     L.push(`TIKTOK (los mismos videos que Instagram; "guion" es lo que se dice en el video, transcripto): ${r.tiktok.map((t) => `${t.fecha} "${t.texto}" ${n0(t.vistas)} vistas · ${n0(t.compartidos)} compartidos · ${n0(t.guardados)} guardados · chats 48h ${t.chats_48h}${t.guion ? ` · GUION: ${t.guion}` : ""}`).join(" | ") || "sin datos"}`);
+    const hi = r.historial_90d;
+    if (hi?.reels) {
+      L.push(`HISTORIAL PROPIO INSTAGRAM 90 DÍAS (${hi.reels} reels; mediana general ${n0(hi.mediana_vistas)} vistas). POR FORMATO (reels · mediana de vistas · % guardados y % compartidos sobre vistas, mediana por reel · mejor reel): ${hi.por_formato.map((f) => `${f.nombre} ${f.reels} · ${n0(f.mediana_vistas)} · ${f.guardados_pct ?? "-"}% · ${f.compartidos_pct ?? "-"}% · mejor ${f.mejor.fecha} "${f.mejor.texto}" ${n0(f.mejor.vistas)}`).join(" | ")}`);
+      L.push(`VIRALES PROPIOS 90d (contra esto se compara cada video nuevo; "x" = veces la mediana general): ${hi.virales.map((v) => `${v.fecha} "${v.texto}" [${v.nombre}] ${n0(v.vistas)} vistas (${v.veces}x) · ${v.guardados_pct ?? "-"}% guardados · ${v.compartidos_pct ?? "-"}% compartidos`).join(" | ")}`);
+    } else L.push("HISTORIAL PROPIO INSTAGRAM 90 DÍAS: sin reels leídos (revisar la sincronización de Instagram).");
+    const fam = h.familias;
+    if (fam) L.push(`PALABRAS PEDIDAS EN LOS CIERRES 7d (chats + comentarios de Instagram; TikTok no se lee): ${Object.entries(FAMILIAS).map(([k, f]) => `${f.que} ${fam.total[k] || 0} (${fam.chats[k] || 0} chats, ${fam.comentarios[k] || 0} comentarios)`).join(" · ")}`);
     L.push(`ORIGEN DE LOS CHATS NUEVOS 14d (lo que dijo el cliente): ${JSON.stringify(r.origen_14d)}`);
     L.push(`EMBUDO POR ORIGEN 14d (origen registrado en el chat; chats/A-B/cotizados/ventas/confirmadas): ${r.canales_14d.map((x) => `${x.origen} ${x.chats}/${x.ab}/${x.cotizados}/${x.ventas}/${x.ventas_confirmadas}`).join(" · ") || "sin datos"}`);
     if (r.virales?.length) L.push(`VIRALES DE OTRAS CUENTAS (TikTok, leídos solos por hashtag o cuenta; "x seguidores" = cuántas veces superó a sus seguidores): ${r.virales.map((v) => `${v.fecha} @${v.autor} ${n0(v.vistas)} vistas${v.veces ? ` (${v.veces}x seguidores)` : ""} · ${n0(v.compartidos)} compartidos · ${n0(v.guardados)} guardados · ${v.fuente || ""} · "${v.texto}"${v.guion ? ` · DICE: ${v.guion}` : ""}`).join(" | ")}`);
@@ -456,6 +534,8 @@ export const MANUAL = {
 - El primer segundo decide: un número, una pregunta o una imagen rara. Si el gancho no retiene, lo ven solo los seguidores.
 - Un viral de otro se analiza en cuatro partes: gancho, desarrollo (qué muestra), giro u obstáculo, y pedido final. Se adapta la estructura a nuestro servicio, no se copia el tema.
 - Un video "se despegó" cuando supera varias veces a los seguidores de la cuenta: esos son los que vale la pena estudiar, sean nuestros o de otros.
+- Cada video nuevo se compara contra la mediana de SU formato y contra los virales propios de 90 días (HISTORIAL PROPIO): decí cuántas veces la mediana hizo y qué tiene o le falta del viral propio de ese formato (gancho, recorrido, cierre). Una recomendación de formato sale de la mediana y del % de guardados y compartidos, no de un solo video.
+- Las recomendaciones son cortas y accionables (qué grabar, con qué gancho, qué cambiar del guion). Nada de informes largos.
 - Lo que funcionó se repite mejorado; una serie se gasta, y cuando cae hay que cortarla.
 - Cada idea para grabar lleva: a quién le habla (perfil), producto, gancho textual, qué se muestra y qué consulta debería traer.`,
   productos: `CRITERIO DE PRODUCTO:
@@ -531,8 +611,11 @@ async function guardarIdeas(env, dia, agente, lista) {
   return ops.length;
 }
 async function correrAgente(env, iaJSON, nombre, h, extra, opts) {
-  const prompt = PROMPTS[nombre](h, extra);
-  const r = await iaJSON(env, prompt, opts).catch(() => null);
+  const aviso = avisoLector(h.lector);
+  // Sin lectura no hay nada que el agente de WhatsApp pueda medir: una línea y no se gasta IA
+  const r = aviso && nombre === "whatsapp" ? { resumen: `${aviso}: sin datos de chats, cotizaciones ni ventas; no hay informe hasta que se revincule el 805.`, hallazgos: [], hipotesis: [], ideas: [] }
+    : await iaJSON(env, PROMPTS[nombre](h, extra), opts).catch(() => null);
+  if (aviso && r && typeof r === "object" && !String(r.resumen || "").startsWith(aviso)) r.resumen = `${aviso}. ${r.resumen || ""}`.trim();
   const datos = r && typeof r === "object" ? { resumen: corto(r.resumen, 600), hallazgos: (r.hallazgos || []).slice(0, 7).map((x) => ({ titulo: corto(x.titulo, 90), detalle: corto(x.detalle, 500), evidencia: corto(x.evidencia, 300) })), hipotesis: (r.hipotesis || []).filter((x) => METRICAS[x.metrica]).slice(0, 2).map((x) => ({ texto: corto(x.texto, 240), accion: corto(x.accion, 240), metrica: x.metrica, meta: +x.meta, dias: Math.min(30, Math.max(3, +x.dias || 7)) })), ideas: (r.ideas || []).slice(0, 5).map((x) => corto(x, 400)), para_manuel: (r.para_manuel || []).slice(0, 3).map((x) => corto(x, 240)),
     ...(nombre === "web" ? { plan: (Array.isArray(r.plan) ? r.plan : []).slice(0, 8).filter((x) => x?.accion).map((x) => ({ accion: corto(x.accion, 200), tipo: corto(x.tipo, 20), quien: corto(x.quien, 40), por_que: corto(x.por_que, 300) })), como_seguir: corto(r.como_seguir, 2500), foto: h.web?.dia || "" } : {}) } : null;
   if (datos?.ideas?.length) await guardarIdeas(env, h.hoy, nombre, datos.ideas).catch(() => {});
@@ -549,6 +632,7 @@ async function crearHipotesis(env, h, agente, lista) {
   const metricasNuevas = new Set();
   for (const x of lista || []) {
     if (activas.length + ops.length >= 4 || !METRICAS[x.metrica] || !Number.isFinite(+x.meta)) continue;
+    if (h.lector?.caido && dependeWhatsApp(x.metrica)) continue;   // con la lectura caída la base sería falsa
     if (activas.some((a) => a.metrica === x.metrica) || metricasNuevas.has(x.metrica)) continue;
     if (activas.some((a) => a.texto.toLowerCase().slice(0, 40) === String(x.texto).toLowerCase().slice(0, 40))) continue;
     const base = medir(h, x.metrica); if (base == null) continue;
@@ -563,12 +647,24 @@ async function crearHipotesis(env, h, agente, lista) {
   return ops.length;
 }
 export async function verificarHipotesis(env, h) {
+  await corregirHipotesisCaida(env).catch((e) => console.log("hip caida", e?.message || e));
   const activas = await todas(env, "SELECT * FROM mesa_hip WHERE estado='activa'");
   const ops = [], cerradas = [];
+  const ahora = h.generado || Date.now();
   for (const x of activas) {
+    const def = METRICAS[x.metrica], vencida = x.vence <= h.hoy;
+    // Lectura caída ahora, o caída durante el período de la hipótesis: no se mide (ni cumplida ni fallida)
+    const caida = dependeWhatsApp(x.metrica) ? (h.lector?.caido ? { desde: h.lector.desde, hasta: null } : cruzaCaida(h.lector?.caidas, x.ts || 0, ahora)) : null;
+    if (caida) {
+      if (!vencida) { ops.push(env.DB.prepare("UPDATE mesa_hip SET verificado=? WHERE id=?").bind(Date.now(), x.id)); continue; }
+      const resultado = `Sin datos: ${x.metrica} no se evaluó porque la lectura de WhatsApp estuvo caída ${caida.hasta ? `del ${fechaHora(caida.desde)} al ${fechaHora(caida.hasta)}` : `desde ${fechaHora(caida.desde)}`}`;
+      ops.push(env.DB.prepare("UPDATE mesa_hip SET estado='sin_datos', resultado=?, verificado=? WHERE id=?").bind(resultado, Date.now(), x.id));
+      cerradas.push({ ...x, actual: null, estado: "sin_datos", resultado });
+      continue;
+    }
     const actual = medir(h, x.metrica);
-    const def = METRICAS[x.metrica], muestra = def?.muestra ? def.muestra(h) : 0;
-    const vencida = x.vence <= h.hoy, evaluable = vencida && actual != null && muestra >= (def?.minimo || 5);
+    const muestra = def?.muestra ? def.muestra(h) : 0;
+    const evaluable = vencida && actual != null && muestra >= (def?.minimo || 5);
     const llego = evaluable && (def.mejor === "baja" ? actual <= x.meta : actual >= x.meta);
     let estado = "activa", resultado = null;
     if (llego) { estado = "cumplida"; resultado = `${x.metrica} pasó de ${x.base ?? "-"} a ${actual} (meta ${x.meta})`; }
@@ -625,7 +721,7 @@ Tenés los informes de hoy de los agentes (WhatsApp, Redes, Productos${informes.
 4) CAMBIO DE RUMBO: solo si los datos lo justifican, decilo sin vueltas (qué dejar de hacer, qué empezar). Si no, "".
 5) MENSAJE: lo que le mandás a Manuel por Telegram, máximo 900 caracteres, 4 a 6 líneas, lo más importante primero, cada línea con un número o un nombre. Sin saludos.
 ${REGLAS}
-INFORMES DE HOY:
+${h.lector?.caido ? `${avisoLector(h.lector).toUpperCase()}: no hay datos de chats ni de ventas desde esa hora. La LECTURA y el MENSAJE empiezan con "${avisoLector(h.lector)}". No saques conclusiones de chats, cotizaciones, seguimientos ni ventas, y no digas que el negocio bajó: faltan datos. La primera decisión es revincular el lector del 805 (Manuel, desde el celular). Las demás, solo de redes, web o productos.\n` : ""}INFORMES DE HOY:
 WHATSAPP: ${JSON.stringify(informes.whatsapp || "sin informe")}
 REDES: ${JSON.stringify(informes.redes || "sin informe")}
 PRODUCTOS: ${JSON.stringify(informes.productos || "sin informe")}
@@ -638,6 +734,8 @@ ${textoHechos(h, ["web"])}
 Respondé SOLO JSON: {"lectura":"...","decisiones":[{"que":"","quien":"","por_que":""}],"hipotesis":[{"texto":"","accion":"","metrica":"","meta":número,"dias":7}],"cambio_rumbo":"","mensaje":"..."}`;
   const r = await iaJSON(env, prompt, opts).catch(() => null);
   if (!r || typeof r !== "object") return null;
+  const aviso = avisoLector(h.lector);
+  if (aviso) for (const k of ["lectura", "mensaje"]) if (!String(r[k] || "").startsWith(aviso)) r[k] = `${aviso}. ${r[k] || ""}`.trim();
   const datos = { lectura: corto(r.lectura, 1500), decisiones: (r.decisiones || []).slice(0, 3).map((d) => ({ que: corto(d.que, 240), quien: corto(d.quien, 40), por_que: corto(d.por_que, 240) })), hipotesis: (r.hipotesis || []).filter((x) => METRICAS[x.metrica]).slice(0, 2).map((x) => ({ texto: corto(x.texto, 240), accion: corto(x.accion, 240), metrica: x.metrica, meta: +x.meta, dias: Math.min(30, Math.max(3, +x.dias || 7)) })), cambio_rumbo: corto(r.cambio_rumbo, 600), mensaje: corto(r.mensaje, 900) };
   const texto = [datos.lectura, ...datos.decisiones.map((d, i) => `${i + 1}. ${d.que} (${d.quien}: ${d.por_que})`), datos.cambio_rumbo ? "CAMBIO DE RUMBO: " + datos.cambio_rumbo : ""].filter(Boolean).join("\n");
   await env.DB.prepare("INSERT INTO mesa_informes (id, ts, dia, agente, datos, texto) VALUES (?,?,?,?,?,?)").bind(`integrador:${Date.now()}`, Date.now(), h.hoy, "integrador", JSON.stringify(datos), texto).run().catch(() => {});

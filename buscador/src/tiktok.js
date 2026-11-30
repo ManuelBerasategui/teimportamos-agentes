@@ -1,5 +1,5 @@
 // ============================================================================
-// TIKTOK — métricas de la cuenta propia (@te.importamos.arg) vía Apify
+// TIKTOK — métricas de la cuenta propia (@te.importamos) vía Apify
 // ----------------------------------------------------------------------------
 // La primera vez lee apenas se publica (60 videos); después cada 2 días a las 6 AR lanza el lector de perfiles de TikTok de Apify con los
 // últimos videos y guarda vistas, likes, comentarios, compartidos y guardados
@@ -8,8 +8,12 @@
 // El costo se suma al mismo tope mensual de Apify que el buscador (MAX_USD_MES).
 // ============================================================================
 
+// La cuenta se llamaba @te.importamos.arg y pasó a @te.importamos: el usuario viejo ya no existe en TikTok, así que Apify
+// terminaba en SUCCEEDED sin ningún video (30/11/2026). Si en Cloudflare quedó TIKTOK_USUARIO con el nombre viejo, se ignora.
+export const USUARIOS_VIEJOS = ["te.importamos.arg"];
+export const usuarioTikTok = (env = {}) => { const u = String(env.TIKTOK_USUARIO || "").trim().replace(/^@/, ""); return u && !USUARIOS_VIEJOS.includes(u.toLowerCase()) ? u : TIKTOK.usuario; };
 export const TIKTOK = {
-  usuario: "te.importamos.arg",
+  usuario: "te.importamos",
   actor: "clockworks~tiktok-scraper",
   videos: 25,               // últimos videos por lectura (cubre ~3 semanas)
   videosPrimera: 60,        // la primera vez trae más historial (~2 meses) para poder comparar
@@ -37,13 +41,13 @@ const kvPut = (env, k, v) => env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,
 export async function gastoTikTokMes(env) { return n(await kvGet(env, "tt_costo:" + mesAR())); }
 
 // Un item del lector de Apify → fila de tt_posts (tolera las dos formas en que viene: plano o con "stats")
-export function filaTikTok(it) {
+export function filaTikTok(it, usuario = TIKTOK.usuario) {
   const st = it.stats || {}, vm = it.videoMeta || {};
   const ts = it.createTimeISO ? Date.parse(it.createTimeISO) : n(it.createTime) * 1000;
   const id = String(it.id || "").trim();
   if (!id || !ts) return null;
   return {
-    id, ts, link: it.webVideoUrl || `https://www.tiktok.com/@${TIKTOK.usuario}/video/${id}`, texto: String(it.text || it.desc || "").slice(0, 600),
+    id, ts, link: it.webVideoUrl || `https://www.tiktok.com/@${usuario}/video/${id}`, texto: String(it.text || it.desc || "").slice(0, 600),
     duracion: n(vm.duration || it.duration), portada: vm.coverUrl || vm.originalCoverUrl || "",
     vistas: n(it.playCount ?? st.playCount), likes: n(it.diggCount ?? st.diggCount), comentarios: n(it.commentCount ?? st.commentCount),
     compartidos: n(it.shareCount ?? st.shareCount), guardados: n(it.collectCount ?? st.collectCount), seguidores: n(it.authorMeta?.fans ?? it.authorStats?.followerCount),
@@ -61,7 +65,7 @@ export function cuentaTikTok(items) {
 }
 
 export async function guardarTikTok(env, items) {
-  const filas = items.map(filaTikTok).filter(Boolean);
+  const filas = items.map((it) => filaTikTok(it, usuarioTikTok(env))).filter(Boolean);
   if (!filas.length) return 0;
   const ahora = Date.now();
   const cta = cuentaTikTok(items);
@@ -90,15 +94,17 @@ export async function vueltaTikTok(env, { apify, gastoMes, topeMes, ahora = Date
     if (s.ok && ["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"].includes(est)) {
       const costo = n(s.j.data.usageTotalUsd);
       await kvPut(env, "tt_costo:" + mesAR(ahora), n(await kvGet(env, "tt_costo:" + mesAR(ahora))) + costo);
-      let guardados = 0;
+      let guardados = 0, motivo = "";
       if (s.j.data.defaultDatasetId) {
         const d = await apify(env, `/datasets/${s.j.data.defaultDatasetId}/items?clean=true&limit=${TIKTOK.videosPrimera + 10}`);
         if (d.ok && Array.isArray(d.j)) guardados = await guardarTikTok(env, d.j);
+        // Sin videos, Apify suele dejar un item con el error ("profile not found", privada...): se muestra tal cual en el panel
+        if (!guardados && d.ok && Array.isArray(d.j)) motivo = String(d.j.map((x) => x?.error || x?.errorDescription || x?.message || "").find(Boolean) || "").slice(0, 160);
       }
       await env.DB.prepare("DELETE FROM kv WHERE k='tt_run'").run();
-      await kvPut(env, "tt_ultimo", JSON.stringify({ ts: ahora, estado: est, videos: guardados, costo }));
+      await kvPut(env, "tt_ultimo", JSON.stringify({ ts: ahora, estado: est, videos: guardados, costo, usuario: run.usuario || usuarioTikTok(env) }));
       if (est === "SUCCEEDED" && guardados) await env.DB.prepare("DELETE FROM kv WHERE k='tt_aviso'").run();
-      else await avisar(env, est === "SUCCEEDED" ? "TikTok: la lectura terminó pero no trajo videos (¿cambió el usuario o la cuenta está privada?)" : `TikTok: la lectura de Apify terminó en ${est}`, ahora);
+      else await avisar(env, est === "SUCCEEDED" ? `TikTok: la lectura de @${run.usuario || usuarioTikTok(env)} terminó sin videos${motivo ? ` (Apify: ${motivo})` : ""}. Revisá que el usuario exista en tiktok.com y que la cuenta sea pública; si cambió, cargalo en TIKTOK_USUARIO del worker buscador.` : `TikTok: la lectura de Apify terminó en ${est}`, ahora);
       return `TikTok: ${est}, ${guardados} videos, USD ${costo.toFixed(3)}`;
     }
     if (ahora - run.desde > TIKTOK.minutosMax * 60e3) { await apify(env, `/actor-runs/${run.id}/abort`, { method: "POST" }); await env.DB.prepare("DELETE FROM kv WHERE k='tt_run'").run(); return "TikTok: lectura vencida, cortada"; }
@@ -106,18 +112,24 @@ export async function vueltaTikTok(env, { apify, gastoMes, topeMes, ahora = Date
   }
   const ult = JSON.parse((await kvGet(env, "tt_ultimo")) || "null");
   const hAR = new Date(ahora - AR).getUTCHours();
-  // La primera lectura (o si la anterior falló hace más de 6 h) va apenas puede; después, cada 2 días a las 6
-  const primera = !ult || (ult.estado === "ERROR" && ahora - ult.ts > 6 * 3600e3);
+  // La primera lectura (o si la anterior falló hace más de 6 h) va apenas puede; después, cada 2 días a las 6.
+  // Si la anterior no trajo videos, o fue de otro usuario (se corrigió el nombre), es como una primera: va enseguida
+  // (con 12 h de espera entre intentos vacíos, para no gastar Apify) y trae 60 videos para recuperar el historial.
+  const usuario = usuarioTikTok(env);
+  const otroUsuario = ult && ult.usuario !== usuario;
+  const vacia = ult && ult.estado !== "ERROR" && !ult.videos && (otroUsuario || ahora - ult.ts > 12 * 3600e3);
+  const primera = !ult || (ult.estado === "ERROR" && ahora - ult.ts > 6 * 3600e3) || vacia;
   if (!forzar && !primera && (hAR !== TIKTOK.horaAR || ahora - ult.ts < (TIKTOK.cadaDias - 0.5) * 86400e3)) return "";
-  const cuantos = !ult ? TIKTOK.videosPrimera : TIKTOK.videos, tope = !ult ? TIKTOK.usdPrimera : TIKTOK.usdPorRun;
+  const historial = !ult || !ult.videos;
+  const cuantos = historial ? TIKTOK.videosPrimera : TIKTOK.videos, tope = historial ? TIKTOK.usdPrimera : TIKTOK.usdPorRun;
   const gasto = await gastoMes(env);
   if (gasto + tope > topeMes) return avisar(env, `TikTok: tope de Apify del mes alcanzado (USD ${gasto.toFixed(2)} de ${topeMes}). Vuelve a leer el mes que viene o subí MAX_USD_MES.`, ahora);
   const q = new URLSearchParams({ maxItems: String(cuantos), maxTotalChargeUsd: String(Math.max(0.5, tope)), timeout: "600" });
   const r = await apify(env, `/acts/${env.ACTOR_TIKTOK || TIKTOK.actor}/runs?${q}`, { method: "POST", body: JSON.stringify({
-    profiles: [env.TIKTOK_USUARIO || TIKTOK.usuario], profileScrapeSections: ["videos"], profileSorting: "latest", resultsPerPage: cuantos,
+    profiles: [usuario], profileScrapeSections: ["videos"], profileSorting: "latest", resultsPerPage: cuantos,
     shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false, shouldDownloadSlideshowImages: false, shouldDownloadAvatars: false,
   }) });
   if (!r.ok || !r.j?.data?.id) { await avisar(env, "TikTok: Apify no aceptó la lectura (" + String(r.err || r.status).slice(0, 150) + ")", ahora); await kvPut(env, "tt_ultimo", JSON.stringify({ ts: ahora, estado: "ERROR", error: String(r.err || r.status).slice(0, 200) })); return "TikTok: no pude lanzar la lectura: " + (r.err || r.status); }
-  await kvPut(env, "tt_run", JSON.stringify({ id: r.j.data.id, desde: ahora }));
+  await kvPut(env, "tt_run", JSON.stringify({ id: r.j.data.id, desde: ahora, usuario }));
   return "TikTok: lectura lanzada";
 }

@@ -1,5 +1,5 @@
 """
-Lee las estadísticas de TikTok Studio de @te.importamos.arg (solo lectura) y las manda al panel.
+Lee las estadísticas de TikTok Studio de @te.importamos (solo lectura) y las manda al panel.
 Gratis: usa tu propia sesión de TikTok en un navegador aparte (no toca tu Chrome).
 
 Uso (desde la carpeta sender):
@@ -104,7 +104,7 @@ def leer(ver=False, login=False):
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         if login:
             page.goto("https://www.tiktok.com/login")
-            print("Iniciá sesión en TikTok con la cuenta de te.importamos.arg en la ventana que se abrió.")
+            print("Iniciá sesión en TikTok con la cuenta de te.importamos en la ventana que se abrió.")
             input("Cuando ya veas tu cuenta, volvé acá y apretá Enter... ")
             ctx.close(); print("Listo, sesión guardada. Ahora corré: python tiktok_studio.py"); return None
 

@@ -18,19 +18,19 @@ const items = [
   { id: "t2", desc: "Auriculares que pedí a China llegaron así", createTime: Math.round((hoy - 6 * D) / 1000), stats: { playCount: 2000, diggCount: 30, shareCount: 1, commentCount: 2, collectCount: 4 } },
   { id: "t3", text: "Cuánto cuesta importar zapatillas", createTimeISO: new Date(hoy - 10 * D).toISOString(), playCount: 5000 },
 ];
-let lanz = null, estado = "RUNNING";
+let lanz = null, estado = "RUNNING", vacio = false;
 // La fecha de lectura queda en kv; ult.ts se compara con "ahora"
 const apify = async (_e, ruta, o) => {
   if (ruta.startsWith("/acts/")) { lanz = { ruta, body: JSON.parse(o.body) }; return { ok: true, j: { data: { id: "run1" } } }; }
   if (ruta === "/actor-runs/run1") return { ok: true, j: { data: { status: estado, usageTotalUsd: 0.04, defaultDatasetId: "ds1" } } };
-  if (ruta.startsWith("/datasets/ds1/items")) return { ok: true, j: items };
+  if (ruta.startsWith("/datasets/ds1/items")) return { ok: true, j: vacio ? [{ url: "https://www.tiktok.com/@te.importamos", error: "Profile not found" }] : items };
   return { ok: false };
 };
 let gastoBuscador = 0;
 const gastoMes = async (e) => gastoBuscador + (await T.gastoTikTokMes(e));
 const a6 = Date.UTC(2026, 9, 28, 9, 10), a10 = Date.UTC(2026, 9, 28, 13, 0);   // 6:10 y 10:00 en Argentina
 chk("la primera lectura va apenas se publica, a cualquier hora", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a6 })) === "TikTok: lectura lanzada");
-chk("la primera trae más historial, sin bajar videos y con tope", lanz.body.profiles[0] === "te.importamos.arg" && lanz.body.resultsPerPage === 60 && lanz.body.shouldDownloadVideos === false && lanz.ruta.includes("maxTotalChargeUsd=0.5") && lanz.ruta.includes("clockworks~tiktok-scraper"));
+chk("la primera trae más historial, sin bajar videos y con tope", lanz.body.profiles[0] === "te.importamos" && lanz.body.resultsPerPage === 60 && lanz.body.shouldDownloadVideos === false && lanz.ruta.includes("maxTotalChargeUsd=0.5") && lanz.ruta.includes("clockworks~tiktok-scraper"));
 chk("mientras corre, espera", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a6 + 120e3 })) === "TikTok: leyendo");
 estado = "SUCCEEDED";
 chk("al terminar guarda los videos", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a6 + 240e3 })).includes("3 videos"));
@@ -41,7 +41,7 @@ chk("suma el costo al mes", Math.abs(db.prepare("SELECT v FROM kv WHERE k=?").ge
 lanz = null;
 chk("después, fuera de hora no lanza", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a10 + 2 * D })) === "" && !lanz);
 chk("después, a las 6 de 2 días más tarde lanza 25 con tope chico", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a6 + 2 * D })) === "TikTok: lectura lanzada" && lanz.body.resultsPerPage === 25 && lanz.ruta.includes("maxTotalChargeUsd=0.5"));
-db.prepare("DELETE FROM kv WHERE k='tt_run'").run(); db.prepare("UPDATE kv SET v=? WHERE k='tt_ultimo'").run(JSON.stringify({ ts: a6 + 2 * D, estado: "SUCCEEDED" })); lanz = null;
+db.prepare("DELETE FROM kv WHERE k='tt_run'").run(); db.prepare("UPDATE kv SET v=? WHERE k='tt_ultimo'").run(JSON.stringify({ ts: a6 + 2 * D, estado: "SUCCEEDED", videos: 3, usuario: "te.importamos" })); lanz = null;
 chk("no repite antes de 2 días", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a6 + 3 * D })) === "" && !lanz);
 gastoBuscador = 4.45;
 chk("respeta el tope de Apify del mes", (await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a6 + 4 * D })).includes("tope") && !lanz);
@@ -53,6 +53,21 @@ estado = "SUCCEEDED"; await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5,
 chk("una lectura buena borra el aviso", !db.prepare("SELECT 1 FROM kv WHERE k='tt_aviso'").get());
 items[0].playCount = 100; await T.guardarTikTok(env, items);
 chk("una lectura con menos vistas no pisa las anteriores", db.prepare("SELECT vistas FROM tt_posts WHERE id='t1'").get().vistas === 40000);
+// ---- La cuenta cambió de nombre (te.importamos.arg → te.importamos): Apify termina en SUCCEEDED sin videos ----
+const lanzar = async (ahora) => { lanz = null; db.prepare("DELETE FROM kv WHERE k IN ('tt_run','tt_forzar')").run(); return T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora }); };
+env.TIKTOK_USUARIO = "te.importamos.arg";
+chk("si en Cloudflare quedó el usuario viejo, se usa el nuevo", T.usuarioTikTok(env) === "te.importamos" && T.usuarioTikTok({ TIKTOK_USUARIO: "@otra.cuenta" }) === "otra.cuenta" && T.usuarioTikTok({}) === "te.importamos");
+// lectura vieja (sin usuario anotado) que no trajo videos: se relanza enseguida, con historial de 60
+db.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('tt_ultimo', ?)").run(JSON.stringify({ ts: a10 + 5 * D, estado: "SUCCEEDED", videos: 0 }));
+chk("una lectura vacía del usuario viejo se relanza enseguida con el nuevo y 60 videos", (await lanzar(a10 + 5 * D + 3600e3)) === "TikTok: lectura lanzada" && lanz.body.profiles[0] === "te.importamos" && lanz.body.resultsPerPage === 60);
+vacio = true; estado = "SUCCEEDED";
+await T.vueltaTikTok(env, { apify, gastoMes, topeMes: 4.5, ahora: a10 + 5 * D + 2 * 3600e3 });
+const av = JSON.parse(db.prepare("SELECT v FROM kv WHERE k='tt_aviso'").get()?.v || "{}").texto || "";
+chk("sin videos, el aviso dice qué usuario se leyó y qué contestó Apify", av.includes("@te.importamos ") && av.includes("Profile not found") && JSON.parse(db.prepare("SELECT v FROM kv WHERE k='tt_ultimo'").get().v).usuario === "te.importamos");
+chk("tras una lectura vacía del mismo usuario espera 12 h (no gasta Apify cada 2 min)", (await lanzar(a10 + 5 * D + 5 * 3600e3)) === "" && !lanz);
+chk("pasadas 12 h vuelve a intentar con historial", (await lanzar(a10 + 5 * D + 15 * 3600e3)) === "TikTok: lectura lanzada" && lanz.body.resultsPerPage === 60);
+vacio = false; delete env.TIKTOK_USUARIO;
+
 // ---- Cruce con Instagram ----
 db.exec("CREATE TABLE ig_posts (id TEXT PRIMARY KEY, ts INTEGER, tipo TEXT, media TEXT, en_feed INTEGER, link TEXT, portada TEXT, texto TEXT, formato TEXT, gancho TEXT, alcance INTEGER, vistas INTEGER, guardados INTEGER, compartidos INTEGER, comentarios INTEGER, likes INTEGER, seguidores INTEGER, visitas INTEGER, tiempo_ms INTEGER, actualizado INTEGER)");
 const ig = db.prepare("INSERT INTO ig_posts (id, ts, tipo, link, texto, formato, gancho, alcance, en_feed) VALUES (?,?,'REELS',?,?,?,?,?,0)");

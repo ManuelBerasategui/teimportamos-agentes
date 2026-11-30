@@ -87,6 +87,31 @@ chk("detecta el código del link", db.prepare("SELECT origen, origen_cod FROM w_
 chk("reconoce el mensaje de siempre de los videos", /Instagram/.test(db.prepare("SELECT origen FROM w_conv WHERE conv='5491100000021'").get().origen || ""));
 chk("el link cuenta sus chats", (await T.links(env))[0].leads === 1);
 
+// Contacto que YA existía (chat de hace 60 días, origen ya registrado) escribe hoy desde el link de una historia (H5)
+for (let i = 2; i <= 5; i++) await T.crearLink(env, { nombre: "historia " + i, canal: "H" }, "Manuel");
+conv("5491100000040", { nombre: "Viejo cliente", cli: h(60), primer: h(60), texto: "gracias!" });
+db.prepare("UPDATE w_conv SET origen_cod='', origen='Bio de Instagram' WHERE conv='5491100000040'").run();
+msg("5491100000040", 0, "consulta vieja", h(60));
+const H5 = async () => (await T.links(env)).find((l) => l.codigo === "H5");
+chk("H5 arranca en 0", (await H5()).leads === 0);
+msg("5491100000040", 0, "Hola! Quiero info para importar (H5)", h(0.01));
+await T.detectarOrigen(env);
+chk("un número viejo que escribe con (H5) suma 1 a H5", (await H5()).leads === 1 && (await H5()).vuelven === 1);
+chk("no pisa el origen original del contacto", db.prepare("SELECT origen, origen_cod FROM w_conv WHERE conv='5491100000040'").get().origen === "Bio de Instagram");
+await T.detectarOrigen(env);
+msg("5491100000040", 0, "otra vez (H5)", h(0.005));
+await T.detectarOrigen(env);
+chk("el mismo chat no se cuenta dos veces", (await H5()).leads === 1);
+chk("H1 no cambia (el chat nuevo no se duplica)", (await T.links(env)).find((l) => l.codigo === "H1").leads === 1);
+// Mensaje atrasado: el lector estuvo caído y baja después un mensaje con la hora original (5 días atrás)
+conv("5491100000041", { nombre: "Atrasado", cli: h(30), primer: h(30), texto: "hola" });
+db.prepare("UPDATE w_conv SET origen_cod='' WHERE conv='5491100000041'").run();
+msg("5491100000041", 0, "Hola! Quiero info (H5)", h(5));
+await T.detectarOrigen(env);
+chk("lee mensajes que llegan atrasados (avanza por orden de llegada, no por hora)", (await H5()).leads === 2);
+db.prepare("INSERT INTO ventas (id, ts, conv, monto, moneda) VALUES ('vv1', ?, '5491100000040', 100, 'USD'), ('vv0', ?, '5491100000040', 50, 'USD')").run(ahora, h(59));
+chk("venta del que vuelve cuenta solo si es después del código", (await H5()).ventas === 1);
+
 // Perdido automático: cotizado, el cliente no escribe hace 13 días y nuestro último mensaje fue hace 6
 conv("5491100000030", { nombre: "Silencio", cli: h(13), yo: h(6), ult_yo: 1, ult: h(6), etapa: "cotizado", texto: "te paso" });
 conv("5491100000031", { nombre: "Reciente", cli: h(3), yo: h(2), ult_yo: 1, ult: h(2), etapa: "cotizado", texto: "te paso" });

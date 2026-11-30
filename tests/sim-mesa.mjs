@@ -54,6 +54,7 @@ db.prepare("INSERT INTO w_seg_log (id, conv, ts, toque, situacion, quien, texto)
 db.prepare("INSERT INTO w_seg_log VALUES ('s9','5493410000010',?,2,'2','dueno-mal','borrador que se marcó mal','A')").run(h(4));
 // grupos: un cupo hace 3 días → Ana y Fede preguntaron por NFC después
 msg("120363@g.us", 1, "CUPO tarjetas NFC para reseñas de Google, USD 4,7 c/u, cierra el viernes", h(3), 1);
+msg("120363@g.us", 0, "buen dia grupo", ahora - 5 * 60e3, 1);   // el lector está leyendo (último mensaje hace 5 min): la mesa no lo da por caído
 db.prepare("INSERT INTO ig_posts (id, ts, tipo, texto, formato, gancho, alcance, vistas, guardados, compartidos, tiempo_ms) VALUES ('p1',?,'REELS','Vendí 100 NFC','ml_vendi','Cuánto me quedó?',5000,9000,40,12,9000)").run(h(1));
 db.prepare("INSERT INTO ig_posts (id, ts, tipo, texto, formato, gancho, alcance, vistas, guardados, compartidos, tiempo_ms) VALUES ('p0',?,'REELS','Traje NFC de China','reaccion','No lo puedo creer',3000,6000,20,5,8000)").run(h(3.5));   // ventana de 48 h completa
 db.prepare("INSERT INTO tt_posts (id, ts, texto, vistas, compartidos, guardados) VALUES ('t1',?,'Vendí 100 NFC',30000,80,200)").run(h(1));
