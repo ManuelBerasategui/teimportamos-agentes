@@ -157,7 +157,7 @@ export async function rutaLector(env, req, url, ctx, iaJSON = null, h = {}) {
     if (!lote.history && n.clienteNuevo) ctx?.waitUntil(alertasRapidas(env).catch(() => {}));
     return Response.json({ ok: true, guardados: n.mensajes });
   }
-  if (p.startsWith("/enviar/") && p !== "/enviar/lista" && !p.startsWith("/enviar/seg-externos") && p !== "/enviar/seg-registrar" && p !== "/enviar/prospectos" && p !== "/enviar/prospecto-respuesta" && p !== "/enviar/prospectos-sync" && p !== "/enviar/pautas-seg" && p !== "/enviar/hecho" && p !== "/enviar/no" && p !== "/enviar/campana-resultado" && p !== "/enviar/buscar") { const r = await rutaAutoresp(env, req, p, url, iaJSON, h); if (r) return r; }
+  if (p.startsWith("/enviar/") && p !== "/enviar/lista" && !p.startsWith("/enviar/seg-externos") && p !== "/enviar/seg-registrar" && p !== "/enviar/prospectos" && p !== "/enviar/prospecto-respuesta" && p !== "/enviar/prospectos-sync" && p !== "/enviar/pautas-seg" && p !== "/enviar/hecho" && p !== "/enviar/no" && p !== "/enviar/campana-resultado" && p !== "/enviar/buscar" && p !== "/enviar/clasificar-comentarios") { const r = await rutaAutoresp(env, req, p, url, iaJSON, h); if (r) return r; }
   // Vista previa autenticada para el sender. Puede refrescar borradores, pero no envía ni marca chats como enviados.
   if (p === "/seguimientos" && req.method === "GET") {
     const lim = Math.min(Math.max(+url.searchParams.get("limite") || 20, 1), 20);
@@ -208,6 +208,16 @@ export async function rutaLector(env, req, url, ctx, iaJSON = null, h = {}) {
     const r = (await env.DB.prepare("SELECT m.conv, m.yo, m.texto, m.ts, c.nombre FROM w_msg m INDEXED BY w_msg_priv LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.hist=0 AND lower(m.texto) LIKE ? ORDER BY m.ts DESC LIMIT 60")
       .bind(Date.now() - dias * 864e5, "%" + q + "%").all().catch((e) => ({ error: String(e?.message || e) })));
     return Response.json({ ok: !r.error, error: r.error, resultados: (r.results || []).map((x) => ({ conv: x.conv, nombre: x.nombre || "", quien: x.yo ? "nosotros" : "cliente", fecha: new Date(x.ts - 3 * 3600e3).toISOString().slice(0, 16).replace("T", " "), texto: String(x.texto || "").replace(/\s+/g, " ").slice(0, 200) })) });
+  }
+  // Comentarios de redes (Buffer): decide cuáles son pedidos de contacto/info para contestar "mandame un msj"
+  if (p === "/enviar/clasificar-comentarios") {
+    const lista = (Array.isArray(b.comentarios) ? b.comentarios : []).slice(0, 40).map((x) => String(x || "").replace(/\s+/g, " ").slice(0, 300));
+    const r = await iaJSON(env, `Somos Te Importamos (importaciones para revendedores). Estos son comentarios en nuestros posts de Instagram/TikTok.
+Para cada uno decidí si es alguien PIDIENDO CONTACTO O INFO para comprar (ej: "quiero", "info", "información", "whatsapp", "precio?", "me pasás el número", "cómo hago", "me interesa", un emoji de mano levantada), al que le vamos a contestar "escribime al privado".
+NO: opiniones, discusiones, chistes, consejos, comentarios largos que no piden nada, quejas, etiquetas a amigos, emojis sueltos sin pedido.
+${lista.map((c, i) => `${i + 1}. ${c}`).join("\n")}
+Respondé SOLO JSON: {"r":[{"n":1,"contestar":true}]}`, { prioridad: true }).catch(() => null);
+    return Response.json({ ok: true, ia: !!r?.r, contestar: lista.map((_, i) => { const x = (r?.r || []).find((y) => +y.n === i + 1); return x ? !!x.contestar : null; }) });
   }
   if (p === "/enviar/campana-resultado") return Response.json({ ok: true, ...(await resultadoCampana(env)) });
   if (p === "/enviar/seg-externos") return Response.json({ ok: true, ...(await segExternos(env, Math.min(+url.searchParams.get("limite") || 40, 80))) });

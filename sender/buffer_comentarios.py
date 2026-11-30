@@ -10,7 +10,8 @@ Uso:
   python buffer_comentarios.py --prueba → muestra qué haría con cada comentario, sin escribir nada
 Frenar: cerrar la ventana negra o crear un archivo PAUSA_BUFFER en esta carpeta (el PAUSA común es del agente de WhatsApp).
 """
-import random, re, sys, time
+import ssl_fix  # noqa: F401
+import json, os, random, re, sys, time, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -20,7 +21,31 @@ PRUEBA = "--prueba" in sys.argv
 ABRIR = "--abrir" in sys.argv
 MAX = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--max=")), "60"))
 
-QUIERE = re.compile(r"\b(quiero|quero|kiero|info|informaci[oó]n|precio|precios|cu[aá]nto|whats?app|wpp|wsp|n[uú]mero|me pas[aá]s|pasame|interesa|link|c[oó]mo hago|como compro|yo|me sumo|dale)\b", re.I)
+for _l in (AQUI / ".env").read_text(encoding="utf-8").splitlines() if (AQUI / ".env").exists() else []:
+    if "=" in _l and not _l.strip().startswith("#"): _k, _v = _l.split("=", 1); os.environ.setdefault(_k.strip(), _v.strip())
+
+def ia_decide(textos):
+    """Le pregunta al panel (IA) cuáles comentarios son pedidos de contacto/info. None si no hay IA."""
+    try:
+        req = urllib.request.Request(os.environ["PANEL_URL"].rstrip("/") + "/lector/enviar/clasificar-comentarios", data=json.dumps({"comentarios": textos}).encode(), method="POST",
+                                     headers={"Authorization": f"Bearer {os.environ['LECTOR_TOKEN']}", "Content-Type": "application/json", "User-Agent": "Mozilla/5.0 TeImportamos-Sender/1.0"})
+        d = json.loads(urllib.request.urlopen(req, timeout=60).read().decode("utf-8"))
+        return d.get("contestar") if d.get("ia") else None
+    except Exception: return None
+
+def regla_corta(texto):
+    """Respaldo sin IA: solo comentarios cortos (hasta 6 palabras) que piden contacto o info."""
+    t = texto.strip()
+    return len(t.split()) <= 6 and len(t) <= 45 and bool(QUIERE.search(t))
+
+_cache = {}
+def quiere_contacto(texto):
+    if texto in _cache: return _cache[texto]
+    r = ia_decide([texto])
+    v = r[0] if r and r[0] is not None else regla_corta(texto)
+    _cache[texto] = v; return v
+
+QUIERE = re.compile(r"\b(quiero|quero|kiero|info|informaci[oó]n|precio|precios|cu[aá]nto|whats?app|wpp|wsp|n[uú]mero|me pas[aá]s|pasame|interesa|c[oó]mo hago|como compro|me sumo)\b", re.I)
 VERBOS = ["mandame", "escribime", "mandanos", "escribinos"]
 CANAL = {"mandame": ["un msj", "un mensaje", "un dm", "un wsp", "un privado"], "mandanos": ["un msj", "un dm", "un wsp"],
          "escribime": ["al privado", "por dm", "por msj", "al wsp", "por privado"], "escribinos": ["al privado", "por dm", "al wsp"]}
@@ -57,7 +82,7 @@ JS_TARJETAS = r"""() => {
     const r = n.getBoundingClientRect(); if (r.height < 40) continue;
     const lineas = t.split('\n').map(s => s.trim()).filter(Boolean);
     const i = lineas.findIndex(l => /\bago\b|hace \d/i.test(l));
-    const texto = lineas.slice(i + 1).filter(l => !/^(reply|responder|resolve|like)$/i.test(l)).join(' ');
+    const texto = lineas.slice(i + 1).filter(l => !/^(reply|responder|resolve|like|open in new tab|copy link|abrir en una pesta.a nueva|copiar enlace)$/i.test(l)).join(' ');
     out.push({ idx: out.length, cuenta: lineas[0] || '', autor: (lineas[i] || '').replace(/\s*\d+\s*\w+\s+ago.*/i, ''), texto, y: r.top });
     n.setAttribute('data-ti-card', String(out.length - 1));
   }
@@ -107,7 +132,8 @@ def main():
             card = pg.query_selector(f'[data-ti-card="{t["idx"]}"]')
             if not card: pg.mouse.wheel(0, 600); time.sleep(2); continue
             card.scroll_into_view_if_needed()
-            quiere = bool(QUIERE.search(t["texto"]))
+            t["texto"] = re.sub(r"^(Open in new tab|Copy link|Abrir en una pestaña nueva|Copiar enlace)\s*", "", re.sub(r"^(Open in new tab|Copy link)\s*", "", t["texto"])).strip()
+            quiere = quiere_contacto(t["texto"])
             print(f"\n{t['autor']} ({t['cuenta']}): {t['texto'][:120]}")
             if PRUEBA:
                 print("  → contestaría" if quiere else "  → lo marcaría como resuelto")
