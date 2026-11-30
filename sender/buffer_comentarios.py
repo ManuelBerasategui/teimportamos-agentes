@@ -154,6 +154,7 @@ def main():
             if not card: pg.mouse.wheel(0, 600); time.sleep(2); continue
             card.scroll_into_view_if_needed()
             t["texto"] = re.sub(r"^(Open in new tab|Copy link|Abrir en una pestaña nueva|Copiar enlace)\s*", "", re.sub(r"^(Open in new tab|Copy link)\s*", "", t["texto"])).strip()
+            t["texto"] = re.sub(r"\s*(Like|Me gusta|Unlike) comment from .*$", "", t["texto"], flags=re.I).strip()   # texto del botón de like, no es parte del comentario
             quiere = quiere_contacto(t["texto"])
             if re.search(r"te\.?\s?importamos", t["autor"], re.I) or t["texto"].lower().startswith("like comment from"):
                 try: card.evaluate("n => n.setAttribute('data-ti-hecho','1')")
