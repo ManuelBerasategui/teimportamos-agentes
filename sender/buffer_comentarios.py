@@ -19,7 +19,7 @@ AQUI = Path(__file__).parent
 URL = "https://publish.buffer.com/community"
 PRUEBA = "--prueba" in sys.argv
 ABRIR = "--abrir" in sys.argv
-MAX = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--max=")), "60"))
+MAX = int(next((a.split("=")[1] for a in sys.argv if a.startswith("--max=")), "10" if "--prueba" in sys.argv else "60"))
 
 for _l in (AQUI / ".env").read_text(encoding="utf-8").splitlines() if (AQUI / ".env").exists() else []:
     if "=" in _l and not _l.strip().startswith("#"): _k, _v = _l.split("=", 1); os.environ.setdefault(_k.strip(), _v.strip())
@@ -71,20 +71,25 @@ def pausa():
 
 # Tarjetas de comentario: el bloque que tiene el autor, "ago" y el texto. Se buscan por estructura, no por clases (cambian seguido).
 JS_TARJETAS = r"""() => {
+  // Cada comentario tiene una etiqueta de tiempo ("26 days ago", "hace 3 días"). Desde cada una se sube hasta el bloque
+  // más grande que contiene UNA sola etiqueta: esa es la tarjeta. No depende de clases ni de etiquetas HTML.
+  const RE = /^(\d+|an?|un|una)\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+ago$|^hace\s+\d+|^(just now|ahora)$/i;
+  const tiempos = [...document.querySelectorAll('span, time, div, p, small')].filter(e => e.children.length === 0 && RE.test((e.innerText || '').trim()));
   const out = [];
-  const nodos = [...document.querySelectorAll('article, li, [class*="omment" i], [data-testid*="comment" i]')];
-  const vistos = new Set();
-  for (const n of nodos) {
-    const t = (n.innerText || '').trim();
-    if (!/\bago\b|hace \d|\d+ ?(d|h|m)\b/i.test(t) || t.length > 700 || t.length < 5) continue;
-    if (n.querySelector('article, [class*="omment" i] [class*="omment" i]') && n.querySelectorAll('[class*="omment" i]').length > 2) continue;
-    if (vistos.has(t)) continue; vistos.add(t);
-    const r = n.getBoundingClientRect(); if (r.height < 40) continue;
-    const lineas = t.split('\n').map(s => s.trim()).filter(Boolean);
-    const i = lineas.findIndex(l => /\bago\b|hace \d/i.test(l));
-    const texto = lineas.slice(i + 1).filter(l => !/^(reply|responder|resolve|like|open in new tab|copy link|abrir en una pesta.a nueva|copiar enlace)$/i.test(l)).join(' ');
-    out.push({ idx: out.length, cuenta: lineas[0] || '', autor: (lineas[i] || '').replace(/\s*\d+\s*\w+\s+ago.*/i, ''), texto, y: r.top });
-    n.setAttribute('data-ti-card', String(out.length - 1));
+  for (const t of tiempos) {
+    let n = t, card = null;
+    while (n && n !== document.body) {
+      const cuantos = [...n.querySelectorAll('span, time, div, p, small')].filter(e => e.children.length === 0 && RE.test((e.innerText || '').trim())).length;
+      if (cuantos > 1) break;
+      card = n; n = n.parentElement;
+    }
+    if (!card || card.getAttribute('data-ti-hecho') === '1') continue;
+    const r = card.getBoundingClientRect(); if (r.height < 30) continue;
+    const lineas = (card.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const i = lineas.findIndex(l => RE.test(l));
+    const texto = lineas.slice(i + 1).filter(l => !/^(reply|responder|resolve|like|open in new tab|copy link|abrir en una pesta.a nueva|copiar enlace|\d+)$/i.test(l)).join(' ');
+    card.setAttribute('data-ti-card', String(out.length));
+    out.push({ idx: out.length, cuenta: lineas[0] || '', autor: lineas[i - 1] || '', texto, y: r.top });
   }
   return out;
 }"""
@@ -122,8 +127,12 @@ def main():
         hechos, ultimas, vacio = 0, [], 0
         while hechos < MAX:
             pausa()
+            pg.evaluate("() => document.querySelectorAll('[data-ti-card]').forEach(n => n.removeAttribute('data-ti-card'))")
             tarjetas = pg.evaluate(JS_TARJETAS)
             if not tarjetas:
+                if vacio == 0 and hechos < 3:
+                    try: (AQUI / "buffer_debug.html").write_text(pg.content(), encoding="utf-8"); pg.screenshot(path=str(AQUI / "buffer_debug.png"), full_page=False)
+                    except Exception: pass
                 vacio += 1
                 if vacio >= 3: print("No quedan comentarios para procesar. Listo."); break
                 pg.mouse.wheel(0, 1200); time.sleep(3); continue
@@ -136,8 +145,10 @@ def main():
             quiere = quiere_contacto(t["texto"])
             print(f"\n{t['autor']} ({t['cuenta']}): {t['texto'][:120]}")
             if PRUEBA:
-                print("  → contestaría" if quiere else "  → lo marcaría como resuelto")
-                pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.remove()", t["idx"]); continue
+                if quiere: r = respuesta(ultimas); ultimas = (ultimas + [r])[-4:]; print(f"  → contestaría: \"{r}\"")
+                else: print("  → lo marcaría como resuelto (no contesta)")
+                hechos += 1
+                card.evaluate("n => n.setAttribute('data-ti-hecho','1')"); pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}'); continue
             if quiere:
                 caja = caja_respuesta(pg, card)
                 if not caja: print("  No encontré dónde escribir. Lo salteo."); pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.remove()", t["idx"]); continue
@@ -155,9 +166,8 @@ def main():
                     try: b.click(); print("  → marcado como resuelto ✔")
                     except Exception: print("  → no pude marcarlo, lo dejo")
                 else: print("  → no encontré el botón de resolver, lo dejo")
-            pg.evaluate("(i) => document.querySelector(`[data-ti-card='${i}']`)?.removeAttribute('data-ti-card')", t["idx"])
-            # que no vuelva a tomar la misma tarjeta si sigue en pantalla
-            pg.evaluate("""(txt) => { for (const n of document.querySelectorAll('article, li, [class*="omment" i]')) if ((n.innerText||'').includes(txt)) n.setAttribute('data-ti-hecho','1'); }""", t["texto"][:60] or t["autor"])
+            try: card.evaluate("n => n.setAttribute('data-ti-hecho','1')")
+            except Exception: pass
             pg.add_style_tag(content='[data-ti-hecho="1"]{display:none !important}')
             time.sleep(random.uniform(2, 5))
         print(f"\nTerminé: {hechos} respuestas.")
