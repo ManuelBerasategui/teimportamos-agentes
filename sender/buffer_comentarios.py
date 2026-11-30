@@ -107,6 +107,8 @@ def caja_respuesta(pg, card):
     return card.query_selector(sel) or pg.query_selector(sel)
 
 def boton_resolver(card):
+    try: card.hover(); time.sleep(0.6)      # el tilde aparece al pasar el mouse
+    except Exception: pass
     for b in card.query_selector_all('button, [role="button"]'):
         lab = " ".join(filter(None, [b.get_attribute("aria-label"), b.get_attribute("title"), b.get_attribute("data-tooltip"), b.get_attribute("data-tip")])).lower()
         if "resolv" in lab: return b
@@ -155,7 +157,9 @@ def main():
             if not card: pg.mouse.wheel(0, 600); time.sleep(2); continue
             card.scroll_into_view_if_needed()
             t["texto"] = re.sub(r"^(Open in new tab|Copy link|Abrir en una pestaña nueva|Copiar enlace)\s*", "", re.sub(r"^(Open in new tab|Copy link)\s*", "", t["texto"])).strip()
-            t["texto"] = re.sub(r"\s*(Like|Me gusta|Unlike) comment from .*$", "", t["texto"], flags=re.I).strip()   # texto del botón de like, no es parte del comentario
+            t["texto"] = re.sub(r"\s*(Like|Me gusta|Unlike) comment from .*$", "", t["texto"], flags=re.I).strip()
+            # si quedó abierta la caja de respuesta, su texto ("Replying to @…", "Unlock Reply Suggestions"…) no es parte del comentario
+            t["texto"] = re.sub(r"\s*(Replying to @|Respondiendo a @|Unlock Reply Suggestions|Resolve this comment|Select emoji|Open saved replies|Start a Post).*$", "", t["texto"], flags=re.I).strip()   # texto del botón de like, no es parte del comentario
             quiere = quiere_contacto(t["texto"])
             if re.search(r"te\.?\s?importamos", t["autor"], re.I) or t["texto"].lower().startswith("like comment from"):
                 try: card.evaluate("n => n.setAttribute('data-ti-hecho','1')")
