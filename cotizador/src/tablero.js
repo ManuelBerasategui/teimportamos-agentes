@@ -559,11 +559,25 @@ export async function contextoTablero(env) {
 // ---------------------------------------------------------------------------
 const PREGUNTA_CONSEJO = `Analizá los datos del TABLERO y de REDES (día por día: chats nuevos cruzados con los videos de ese día, cotizados, ventas, motivos de pérdida, formatos y ganchos) y decime qué hacer HOY y esta semana para vender más.
 Reglas: lista numerada de acciones concretas ordenadas por impacto en ventas. Cada acción en 1 o 2 líneas y con el dato que la justifica entre paréntesis (número real del tablero, con fecha o video). Si un dato no está, decí que falta; no inventes ni estimes. Nada de teoría ni métricas sueltas: solo acciones. Máximo 8.`;
+// ¿Anda el lector del 805? Para el cartel rojo del panel. Misma regla que la mesa (estadoLector: más de LECTOR_CAIDO_H horas,
+// 6 por defecto, sin mensajes guardados) y además el aviso de WhatsApp de que se desvinculó (lector_estado = logged_out).
+export async function saludLector(env, ahora = Date.now()) {
+  if (!env.LECTOR_TOKEN) return { configurado: false, caido: false };
+  const ult = Math.max(+(await kvGet(env, "lector_ultimo")) || 0, (await env.DB.prepare("SELECT MAX(ts) t FROM w_msg").first().catch(() => null))?.t || 0);
+  const { estadoLector } = await import("./mesa.js");
+  const l = await estadoLector(env, ult, ahora);
+  let ev = null; try { ev = JSON.parse((await kvGet(env, "lector_estado")) || "null"); } catch {}
+  const desvinculado = ev?.evento === "logged_out" && (ev.cuando || 0) > ult;
+  const fh = (ts) => { const d = new Date(ts - AR).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
+  return { configurado: true, caido: !!(l.caido || desvinculado), desvinculado, horas: ult ? Math.round(((ahora - ult) / 3600e3) * 10) / 10 : null, ultimo: ult || null, ultimo_txt: ult ? fh(ult) : "", desde_txt: desvinculado ? fh(ev.cuando) : l.desde_txt };
+}
+
 export async function apiTablero(env, req, url, quien, iaJSON) {
   const r = url.pathname.replace("/panel/p/api/", "");
   const json = (d) => Response.json(d, { headers: { "Cache-Control": "no-store" } });
   const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
   await prepararTablero(env);
+  if (r === "lector") return json(await saludLector(env));
   if (r === "hoy") return json(await hoy(env, url.searchParams.get("liviano") === "1"));
   if (r === "prospectos") return json(req.method === "POST" ? await editarProspecto(env, body, quien) : await listarProspectos(env));
   if (r === "consejo") {

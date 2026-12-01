@@ -59,10 +59,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 .vir{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:9px}.vir .card{margin:0}.vir a{color:var(--ac);font-weight:700;text-decoration:none}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 15px;border-radius:10px;display:none;z-index:30;font-weight:600}
 @media (max-width:560px){.viejo{display:none}nav button{padding:6px 9px;font-size:13px}}
+.lector-caido{background:#c92a2a;color:#fff;padding:14px 18px;font-size:15px;line-height:1.45;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:25;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
 <nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
 <a class="b p web" href="/panel/web" title="Visitas, búsquedas, categorías y clics a WhatsApp de la página (PostHog)">📈 ESTADÍSTICAS WEB</a><a class="viejo" href="/panel/viejo">panel viejo</a></div></header>
+<div id="lectorCaido" class="lector-caido" hidden></div>
 <main>
 <section id="v-hoy" hidden><div class="est" id="estado"></div><div class="card" id="objetivos"><div class="top"><b>Objetivos de hoy</b><button class="b" id="objEdit" style="margin-left:auto">Editar</button></div><div id="objBody" class="mu">Cargando…</div></div><div class="card" id="consejo"><b>Lo que dicen los datos</b><div class="mu" id="consTxt">Cargando…</div><div class="acc"><button class="b" id="consBtn">Actualizar análisis</button></div></div><div class="eq" id="equipoHoy"></div><div id="lista"><div class="vacio">Cargando…</div></div></section>
 <section id="v-chats" hidden>
@@ -143,6 +146,19 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 <script>
 var $ = function (s) { return document.querySelector(s); };
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+// Cartel rojo si el lector del WhatsApp 805 no anda (se revisa al abrir y cada 2 minutos)
+function revisarLector() {
+  api("lector").then(function (d) {
+    var el = $("#lectorCaido"); if (!d || !d.caido) { el.hidden = true; return; }
+    var cuando = d.ultimo_txt ? "desde el " + d.ultimo_txt + (d.horas != null ? " (hace " + (d.horas >= 48 ? Math.round(d.horas / 24) + " días" : Math.round(d.horas) + " h") + ")" : "") : "";
+    el.innerHTML = '<div class="lt"><b>🔴 ' + (d.desvinculado ? "El WhatsApp 805 se desvinculó del lector" : "El lector del WhatsApp 805 no está andando") + "</b><br>" +
+      (d.desvinculado ? "WhatsApp cerró la sesión del lector " + esc(d.desde_txt ? "el " + d.desde_txt : "") + ". " : "No llega ningún mensaje " + esc(cuando) + ". ") +
+      "Los chats, pendientes, seguimientos y números del panel NO están al día hasta que lo conecten. " +
+      (d.desvinculado ? "Hay que volver a vincularlo: celular del 805 → WhatsApp → Dispositivos vinculados → Vincular un dispositivo." : "Revisen que el lector esté prendido y que en el celular del 805 (WhatsApp → Dispositivos vinculados) siga el dispositivo del lector; si no está, vuelvan a vincularlo.") +
+      '</div><a href="/panel/805?v=conf">Conectarlo</a>';
+    el.hidden = false;
+  }).catch(function () {});
+}
 function api(p, body) { return fetch("/panel/p/api/" + p, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then(function (r) { if (r.status === 401) { location.href = "/login?volver=/panel/p"; } return r.json(); }); }
 function toast(t) { var e = $("#toast"); e.textContent = t; e.style.display = "block"; setTimeout(function () { e.style.display = "none"; }, 2200); }
 function telFmt(c) { c = String(c || ""); var m = c.match(/^549(\d{2,4})(\d{6,8})$/); return "+" + (m ? "54 9 " + m[1] + " " + m[2].slice(0, -4) + "-" + m[2].slice(-4) : c); }
@@ -631,6 +647,7 @@ $("#mlLista").addEventListener("click", function (e) { var b = e.target.closest(
 $("#mesaVentas").addEventListener("click", function (e) { var b = e.target.closest("[data-ventano]"); if (!b) return; var card = b.closest("[data-conv]"); api("mesa", { accion: "venta_no", conv: card.dataset.conv }).then(function () { card.remove(); toast("Listo, no se cuenta como venta"); }); });
 $("#mesaHip").addEventListener("click", function (e) { var b = e.target.closest("[data-hip]"); if (!b) return; api("mesa", { accion: "hipotesis", id: b.dataset.hip, estado: "descartada" }).then(function () { toast("Descartada"); cargarMesa(); }); });
 
+revisarLector(); setInterval(function () { if (!document.hidden) revisarLector(); }, 120000);
 var INI = (location.hash || "").slice(1); if (INI === "ag") INI = "mesa";
 ver(document.getElementById("v-" + INI) ? INI : "" || "mesa");
 setInterval(function () { if (!document.hidden && document.hasFocus() && !$("#v-hoy").hidden && !$("#mod").classList.contains("on")) cargarHoy(true); }, 30000);

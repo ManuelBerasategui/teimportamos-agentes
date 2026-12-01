@@ -76,4 +76,22 @@ chk("los agentes saben que esos días están incompletos", /estuvo caída del/.t
 await M.verificarHipotesis(env, h2);
 chk("lo medido durante la caída va a sin_datos con el período", est("durante").estado === "sin_datos" && /caída del .* al /.test(est("durante").resultado));
 
+// Cartel rojo del panel: dice si el lector anda (misma regla de 6 h) o si WhatsApp lo desvinculó
+{
+  chk("panel: sin LECTOR_TOKEN no hay cartel", (await T.saludLector(env)).caido === false);
+  env.LECTOR_TOKEN = "x";
+  db.exec("DELETE FROM w_msg"); db.exec("DELETE FROM kv WHERE k IN ('lector_ultimo','lector_caidas','lector_estado')");   // arranca de cero: último mensaje hace 30 h
+  msg("5493410000001", 0, "hola, cuanto sale?", ultimo);
+  const s1 = await T.saludLector(env);
+  chk("panel: 30 h sin mensajes → cartel con desde cuándo", s1.caido && !s1.desvinculado && s1.ultimo_txt === fh(ultimo) && s1.horas >= 29);
+  msg("5493410000001", 0, "hola de nuevo", Date.now() - 10 * 60e3);
+  chk("panel: con un mensaje reciente se va el cartel", (await T.saludLector(env)).caido === false);
+  db.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('lector_estado', ?)").run(JSON.stringify({ evento: "logged_out", cuando: Date.now() }));
+  const s2 = await T.saludLector(env);
+  chk("panel: si WhatsApp lo desvinculó después del último mensaje, cartel de desvinculado aunque haga poco", s2.caido && s2.desvinculado);
+  delete env.LECTOR_TOKEN;
+  const { PANEL_P } = await import(dir + "/panel-p.js"), { PANEL_805 } = await import(dir + "/lector-panel.js");
+  chk("panel: el cartel está arriba de todo, se revisa solo y lleva a Conexión", PANEL_P.includes('id="lectorCaido"') && PANEL_P.includes('api("lector")') && PANEL_P.includes('href="/panel/805?v=conf"') && PANEL_805.includes("get('v')==='conf')vista('conf')"));
+  new Function(PANEL_P.match(/<script>([\s\S]*)<\/script>/)[1]);
+}
 console.log(`\nsim-lector-caido: ${ok} ok, ${mal} fallas`); if (mal) throw new Error("simulations failed");
