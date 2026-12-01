@@ -979,12 +979,13 @@ export async function preguntarMesa(env, iaJSON, pregunta, agente = "mesa") {
 Manuel escribe corto y apurado. Antes de contestarle hay que entender qué quiere saber DE VERDAD y juntar los datos. No contestes todavía.
 ${charla ? "CHARLA RECIENTE:\n" + charla + "\n" : ""}MENSAJE DE MANUEL: ${q}
 LECTURA DE HOY (para contexto): ${lectura || "sin lectura todavía"}
-1) "entendi": la pregunta ampliada en 2 o 3 oraciones: qué quiere saber, de qué período o producto habla, y las 2 a 4 sub-preguntas que hay que contestar para que la respuesta le sirva (aunque él no las haya escrito).
+1) "entendi": la pregunta ampliada en 2 o 3 oraciones CORTAS (máximo 450 caracteres en total): qué quiere saber, de qué período o producto habla, y las 2 a 4 sub-preguntas que hay que contestar para que la respuesta le sirva (aunque él no las haya escrito).
 2) "consultas": hasta 4 consultas a la base, solo las que hagan falta (si con los números generales alcanza, ninguna). Tipos:
 ${Object.entries(CONSULTAS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
 3) "partes": qué bloques de números generales hacen falta: embudo, whatsapp, redes, productos.
 Respondé SOLO JSON: {"entendi":"","consultas":[{"tipo":"","q":""}],"partes":["embudo"]}`, { prioridad: true }).catch(() => null);
-  const entendi = corto(plan?.entendi, 700);
+  // "Entendí" completo: si es largo se corta en el final de una oración, nunca a mitad de palabra
+  const entendi = (() => { const t = String(plan?.entendi || "").replace(/\s+/g, " ").trim(); if (t.length <= 900) return t; const c = t.slice(0, 900); const k = Math.max(c.lastIndexOf(". "), c.lastIndexOf("? ")); return k > 300 ? c.slice(0, k + 1) : c.replace(/\s+\S*$/, "") + "…"; })();
   const pedidas = (Array.isArray(plan?.consultas) ? plan.consultas : []).filter((c) => CONSULTAS[c?.tipo]).slice(0, 4);
   const datos = [];
   for (const c of pedidas) { const r = await ejecutarConsulta(env, c).catch(() => null); if (r) datos.push(r); }
