@@ -65,6 +65,11 @@ msg("5493410000010", 0, "dale", h(2));
 conv("5493410000011", { nombre: "Feli", ult: h(1.5), ult_yo: 0, cli: h(1.5), yo: h(9), producto: "insumos barberia", resp: 0, analizado_ts: h(1) });
 msg("5493410000011", 1, "El combo de barberia sale USD 120", h(9)); cot("5493410000011", h(9));
 msg("5493410000011", 0, "precio", h(1.5));
+// Kevin: pagó y su pedido viene de China → la IA no le escribe nada
+conv("5493410000012", { nombre: "Kevin", ult: h(4), ult_yo: 1, yo: h(4), producto: "auriculares" });
+msg("5493410000012", 1, "Los auriculares salen USD 4 c/u", h(10)); cot("5493410000012", h(10));
+msg("5493410000012", 0, "listo te transferí, ahí va el comprobante", h(8));
+msg("5493410000012", 1, "recibido! ya los pedimos, vienen de china en 20 días", h(4));
 const futura = new Date(ahora + 5 * D).toISOString().slice(0, 10);
 let prompts = [];
 const ia = async (_e, p) => { prompts.push(p); const n = (nom) => { const m = p.match(new RegExp("#(\\d+) " + nom)); return m ? +m[1] : 0; };
@@ -90,6 +95,7 @@ chk("cotización registrada por un seguimiento no reinicia: Gabi sin quinto y pe
 chk("dijo 'lo evaluamos y te aviso': nada antes de 48 h (Hugo no, Iván sí)", !por.Hugo && !!por.Ivan);
 chk("le prometimos algo y no se lo mandamos: Juli no va a seguimientos", !por.Juli);
 chk("pidió 'precio' (aunque la IA lo marque sin respuesta): Feli no va a seguimientos", !por.Feli);
+chk("pedido pagado en camino: Kevin no recibe seguimiento", !por.Kevin);
 chk("Fede queda como perdido (sin_respuesta)", (() => { const r = db.prepare("SELECT etapa, motivo FROM w_conv WHERE conv='5493410000006'").get(); return r.etapa === "perdido" && r.motivo === "sin_respuesta"; })());
 chk("borrador de respaldo sin emojis ni ¿ y toque 3 con opciones", !/[¿¡🙌]/u.test(L.borradorBase({ nombre: "Ana", toque: 1 })) && /1\) el precio total/.test(L.borradorBase({ toque: 3, conv: "5493410000001" })) && /sostengo hasta fin de mes/.test(L.borradorBase({ toque: 3, conv: "5493410000002" })));
 // Envío automático: nada hasta 10 buenos; después solo situaciones simples sin dueño

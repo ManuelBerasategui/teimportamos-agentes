@@ -1,5 +1,7 @@
 import { syncProspectos } from "./prospeccion.js";
 import { listaCampana, marcarCampana, resultadoCampana } from "./campana.js";
+// Pedido ya pagado / en viaje: esos chats son de Manuel (no "pasame el alias", que es una compra todavía por cerrar)
+const RE_PEDIDO_CURSO = /te transfer[ií]|ya (te )?(pagu[eé]|transfer[ií]|deposit[eé])|comprobante|recib(imos|í) (el|tu) pago|pago recibido|ya est[aá] pago|se[ñn]ad[oa]\b|tu pedido (ya )?(sali[oó]|est[aá]|lleg|viene)|despachamos|despachado|en camino|vienen? (de|desde) china|ya (lo|los|las) (compramos|pedimos)|tracking|n[uú]mero de seguimiento|andreani|correo argentino|via cargo/i;
 import { opsLinks, pendientesPC, linkLeido, latidoPC, ESQUEMA_AUTOCOT } from "./autocot.js";
 import { rutaAutoresp } from "./autoresp.js";
 import { esCierre } from "./cierre.js";
@@ -1164,9 +1166,14 @@ async function candidatosSeguimiento(env, ahora = Date.now()) {
     for (const t of await todas(`SELECT tel FROM tareas WHERE estado='abierta' AND tipo IN ('cotizacion','promesa','comprobante') AND tel IN (${q})`, ...parte).catch(() => [])) deuda.add(t.tel);
     for (const m of await todas(`SELECT conv, yo, texto, ts FROM w_msg INDEXED BY w_msg_conv WHERE conv IN (${q}) AND ts>=? ORDER BY ts`, ...parte, desde - 86400e3)) { if (!msgs.has(m.conv)) msgs.set(m.conv, []); msgs.get(m.conv).push(m); }
   }
+  // Pedidos en curso (pagaron / vienen de China / esperando envío): esos chats los maneja Manuel en persona, la IA no les escribe nada
+  const conPedido = new Set((await todas("SELECT conv, tel, estado FROM planilla WHERE COALESCE(ts,0) > ?", Date.now() - 150 * 864e5).catch(() => []))
+    .filter((p) => !/entregad|cancel|anulad/i.test(String(p.estado || ""))).flatMap((p) => [String(p.conv || ""), String(p.tel || "").replace(/\D/g, "")]).filter(Boolean));
   const lista = [], perdidos = [];
   for (const f of filas) {
     if (deuda.has(f.conv) || f.cot_pend === 1) continue;              // le debemos algo: va a Pendientes, no a seguimientos
+    if (conPedido.has(String(f.conv)) || /vendido|pagad|transito/i.test(String(f.etapa || ""))) continue;   // pedido en curso: solo Manuel
+    if ((msgs.get(f.conv) || []).some((m) => Date.now() - m.ts < 90 * 864e5 && RE_PEDIDO_CURSO.test(String(m.texto || "")))) continue;   // pagó / señó / el pedido viene en camino
     const ms = (msgs.get(f.conv) || []).filter((m) => !(m.yo && esBot(m.texto)));
     // Qué le mandamos: la cotización registrada, o lo último con precio / catálogo / archivo / info que escribió una persona
     // Un seguimiento nuestro que repite el precio ("¿pudiste ver lo de 20.5 USD?") NO es algo nuevo que le mandamos: es un toque.
