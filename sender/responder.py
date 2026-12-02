@@ -231,7 +231,7 @@ def mandar_envio(pg, e, fallidos):
         except Exception: pass
         return False
     try:
-        pg.goto(f"https://web.whatsapp.com/send?phone={e['conv']}")
+        ir(pg, f"https://web.whatsapp.com/send?phone={e['conv']}")
         try: pg.wait_for_selector(CAJA, timeout=45000)
         except PWTimeout: return fallo("no abrió el chat")
         if not dormir(random.uniform(4, 8) + EXTRA_SEG): return False
@@ -275,7 +275,7 @@ def mandar_seguimiento(pg, saltados):
         if not texto: continue
         print(f"\nSeguimiento · {s.get('nombre', 'sin nombre')} ({s['conv']}): {texto}")
         try:
-            pg.goto(f"https://web.whatsapp.com/send?phone={s['conv']}")
+            ir(pg, f"https://web.whatsapp.com/send?phone={s['conv']}")
             try: pg.wait_for_selector(CAJA, timeout=45000)
             except PWTimeout: print("  No abrió el chat (¿número sin WhatsApp?). Lo salteo."); saltados.add(s["conv"]); continue
             if not dormir(random.uniform(2, 4)): return False
@@ -406,6 +406,16 @@ def main_escritorio(seguir):
 
 
 # WhatsApp Web cargado: la lista de chats cambió de nombre en versiones nuevas, así que se acepta cualquiera de estas señales.
+
+def ir(pg, url, intentos=3):
+    """Abre una URL sin cortarse si la conexión está lenta: espera solo a que empiece a cargar (hasta 90 s) y reintenta."""
+    for i in range(intentos):
+        try:
+            pg.goto(url, wait_until="commit", timeout=90000); return
+        except Exception as e:
+            if i == intentos - 1: raise
+            print(f"  La página tarda en abrir (conexión lenta). Reintento {i + 2}/{intentos}…"); time.sleep(10)
+
 LISTO_WA = '#pane-side, #side, [aria-label="Lista de chats"], [aria-label="Chat list"], div[role="grid"][aria-rowcount], [data-icon="new-chat-outline"], [data-icon="chat"]'
 
 def esperar_whatsapp(pg, minutos=10):
@@ -464,7 +474,7 @@ def main():
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(str(AQUI / "perfil"), headless=False, no_viewport=True, args=args)
         pg = ctx.pages[0] if ctx.pages else ctx.new_page()
-        pg.goto("https://web.whatsapp.com")
+        ir(pg, "https://web.whatsapp.com")
         print("Si pide QR, escanealo con el celular (solo la primera vez). Esperando WhatsApp Web...")
         if VENTANA != "visible": print("La ventana del agente queda fuera de la pantalla: para usar WhatsApp vos, usá la app de escritorio o el celular.")
         esperar_whatsapp(pg)
@@ -521,7 +531,7 @@ def main():
                         continue
                     try:
                         ruta = hacer_pdf(p, c)
-                        pg.goto(f"https://web.whatsapp.com/send?phone={c['conv']}")
+                        ir(pg, f"https://web.whatsapp.com/send?phone={c['conv']}")
                         pg.wait_for_selector(CAJA, timeout=45000)
                         if not dormir(random.uniform(8, 16) + EXTRA_SEG): break
                         mandar_pdf(pg, ruta, variar({"nombre": c["nombre"], "borrador": random.choice(CAPS)}))
@@ -567,7 +577,7 @@ def main():
                     if d["accion"] == "humano": anotar_para_vos(it, d)
                     if d["accion"] != "responder": continue
                     try:
-                        pg.goto(f"https://web.whatsapp.com/send?phone={it['conv']}")
+                        ir(pg, f"https://web.whatsapp.com/send?phone={it['conv']}")
                         try: pg.wait_for_selector(CAJA, timeout=45000)
                         except PWTimeout: print("  No abrió el chat (¿número sin WhatsApp?). Salto."); chats_saltados.add(it["conv"]); api("/enviar/reintentar", {"conv": it["conv"]}); continue
                         lee = random.uniform(2, 5) + len(it["ultimo"]) * 0.02 + EXTRA_SEG

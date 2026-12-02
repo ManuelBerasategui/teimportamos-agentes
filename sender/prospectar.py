@@ -78,7 +78,7 @@ def contestar(pg, r, texto, PWTimeout):
     """Le contesta a un negocio de la planilla (solo si su último mensaje sigue siendo de ellos)."""
     if parar() or pausado(): return False
     try:
-        pg.goto(f"https://web.whatsapp.com/send?phone={r['telefono']}")
+        ir(pg, f"https://web.whatsapp.com/send?phone={r['telefono']}")
         pg.wait_for_selector(CAJA, timeout=45000)
         if not dormir(random.uniform(3, 5)): return False
         charla = pg.evaluate(JS_CHARLA)
@@ -111,7 +111,7 @@ def revisar(filas, pg, PWTimeout, solo_recientes=False):
     for r in lista:
         if parar(): break
         try:
-            pg.goto(f"https://web.whatsapp.com/send?phone={r['telefono']}")
+            ir(pg, f"https://web.whatsapp.com/send?phone={r['telefono']}")
             pg.wait_for_selector(CAJA, timeout=45000)
             if not dormir(random.uniform(3, 5)): return
             charla = pg.evaluate(JS_CHARLA)
@@ -147,6 +147,16 @@ def revisar(filas, pg, PWTimeout, solo_recientes=False):
 
 
 # WhatsApp Web cargado: la lista de chats cambió de nombre en versiones nuevas, así que se acepta cualquiera de estas señales.
+
+def ir(pg, url, intentos=3):
+    """Abre una URL sin cortarse si la conexión está lenta: espera solo a que empiece a cargar (hasta 90 s) y reintenta."""
+    for i in range(intentos):
+        try:
+            pg.goto(url, wait_until="commit", timeout=90000); return
+        except Exception as e:
+            if i == intentos - 1: raise
+            print(f"  La página tarda en abrir (conexión lenta). Reintento {i + 2}/{intentos}…"); time.sleep(10)
+
 LISTO_WA = '#pane-side, #side, [aria-label="Lista de chats"], [aria-label="Chat list"], div[role="grid"][aria-rowcount], [data-icon="new-chat-outline"], [data-icon="chat"]'
 
 def esperar_whatsapp(pg, minutos=10):
@@ -182,7 +192,7 @@ def main():
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(str(PERFIL), headless=False, no_viewport=True, args=args)
         pg = ctx.pages[0] if ctx.pages else ctx.new_page()
-        pg.goto("https://web.whatsapp.com")
+        ir(pg, "https://web.whatsapp.com")
         print("Esperando WhatsApp Web (si pide QR, escanealo con el celular)...")
         esperar_whatsapp(pg)
         sincronizar(filas)
@@ -207,7 +217,7 @@ def esperar_horario():
 def mandar_uno(pg, r, filas, PWTimeout):
     print(f"\n{datetime.now():%H:%M} · {r['negocio'] or '?'} (+{r['telefono']})\n  {r['mensaje']}")
     try:
-        pg.goto(f"https://web.whatsapp.com/send?phone={r['telefono']}")
+        ir(pg, f"https://web.whatsapp.com/send?phone={r['telefono']}")
         try: pg.wait_for_selector(CAJA, timeout=45000)
         except PWTimeout:
             r["estado"] = "sin whatsapp (v2)"; guardar(filas); print("  Ese número no tiene WhatsApp. Lo marco y sigo."); return
