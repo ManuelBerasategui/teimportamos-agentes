@@ -121,6 +121,8 @@ const ini=c=>{const n=String(c.nombre||'').replace(/[^A-Za-zÁÉÍÓÚÑáéíó
 const movil=()=>matchMedia('(max-width:760px)').matches;
 const waNum=c=>{const x=String(c.conv||'');if(/g\\.us|-/.test(x)||c.grupo)return '';const n=x.split('@')[0].split(':')[0].replace(/\\D/g,'');return n.length>=10&&n.length<=13?n:''};
 const wa=c=>waNum(c)?' <a class="wa" href="https://wa.me/'+waNum(c)+'" target="_blank" rel="noopener" title="Abrir este chat en WhatsApp">WhatsApp</a>':'';
+// Horas sin mensajes que cuentan (la noche, de 0 a 8 h de Argentina, no suma): misma regla que el cartel rojo del panel
+const silencioDia=(a,b)=>{if(b-a>3*864e5)return(b-a)/36e5;let n=0;for(let t=a;t<b;t+=3e5)if(new Date(t-108e5).getUTCHours()>=8)n+=Math.min(3e5,b-t);return n/36e5};
 let datos=null,per='dia',lista='sin';
 async function cargar(){datos=await api('resumen');pintar()}
 function fila(c,extra,txt){return '<tr data-c="'+esc(c.conv)+'"><td class="n"><b>'+nom(c)+'</b>'+(c.nombre?'<small>'+tel(c.conv)+'</small> ':'')+sc(c)+wa(c)+'</td><td class="p">'+esc(c.producto||'')+'</td><td class="a">'+esc(txt!==undefined?txt:(acc(c.accion)||c.resumen||c.ult_texto||''))+'</td><td class="h">'+extra+'</td></tr>'}
@@ -136,7 +138,7 @@ function pintar(){const d=datos;if(!d)return;const p=d[per];
  $('#n-sin').textContent=d.sinResponder.length;$('#n-esc').textContent=d.escribiles.length;$('#n-cot').textContent=d.cotPend.length;$('#n-ven').textContent=d.ventasRec.length;pintarLista();
  const ser=Object.entries(d.nuevosPorDia||{}),mx=Math.max(1,...ser.map(x=>x[1]));$('#barras').innerHTML=ser.map(([k,v],i)=>'<div class="'+(i===ser.length-1?'hoy':'')+'" title="'+k+': '+v+'" style="height:'+(v/mx*100)+'%"><span>'+v+'</span></div>').join('');
  $('#lProd').innerHTML=(d.productos||[]).map(x=>'<span>'+esc(x.producto)+'<b>'+x.n+'</b></span>').join('')||'<span class="vacio">Sin datos todavía</span>';
- const e=d.estado,ult=d.ultimo,ok=ult&&Date.now()-ult<6*3600e3&&e?.evento!=='logged_out';
+ const e=d.estado,ult=d.ultimo,ok=ult&&silencioDia(ult,Date.now())<6&&!(e?.evento==='logged_out'&&(e.cuando||0)>ult);
  $('#estado').innerHTML=!d.configurado?'<span class="punto" style="background:#DC2626"></span>Lector sin configurar':'<span class="punto" style="background:'+(ok?'#1FA855':'#DC2626')+'"></span>'+(ult?(ok?'Conectado':'Sin datos recientes')+' · último mensaje hace '+hace(ult):'Esperando el primer mensaje');
  $('#confEstado').innerHTML=$('#estado').innerHTML+'<br>Telegram: '+(d.telegram?'conectado':'no conectado')}
 document.querySelectorAll('#periodo button').forEach(b=>b.onclick=()=>{per=b.dataset.p;document.querySelectorAll('#periodo button').forEach(x=>x.classList.toggle('on',x===b));pintar()});

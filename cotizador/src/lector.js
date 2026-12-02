@@ -144,6 +144,8 @@ export async function rutaLector(env, req, url, ctx, iaJSON = null, h = {}) {
   if (p === "/qr" && req.method === "POST") {
     const b = await req.json().catch(() => ({}));
     await kvPut(env, "lector_qr", JSON.stringify({ qr: String(b.qr || "").slice(0, 2000), estado: String(b.estado || ""), ts: Date.now() }));
+    // Recién vinculado: el lector anda. Se pisa el "logged_out" viejo y cuenta como señal de vida (si no, el cartel rojo seguía hasta el primer mensaje)
+    if (b.estado === "paired") { const ahora = Date.now(); await kvPut(env, "lector_estado", JSON.stringify({ evento: "paired", cuando: ahora })); await kvPut(env, "lector_ultimo", ahora); }
     return Response.json({ ok: true });
   }
   if (p === "/whatsapp-web-management/sessions/events") {
@@ -320,7 +322,7 @@ async function guardarLote(env, lote) {
   }
   // D1 acepta lotes grandes, pero se parte por las dudas (historial inicial)
   for (let i = 0; i < ops.length; i += 80) await env.DB.batch(ops.slice(i, i + 80));
-  if (mensajes) await kvPut(env, "lector_ultimo", Date.now());
+  await kvPut(env, "lector_ultimo", Date.now());   // señal de vida: el lector mandó algo (aunque sean solo reacciones, que no se guardan)
   return { mensajes, clienteNuevo };
 }
 

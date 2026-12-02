@@ -38,10 +38,18 @@ const claveML = (s) => corto(String(s || "").normalize("NFD").replace(/[\u0300-\
 const fechaHora = (ts) => { const d = new Date(ts - AR).toISOString(); return `${d.slice(8, 10)}/${d.slice(5, 7)} ${d.slice(11, 16)}`; };
 const SIN_LECTOR = new Set(["planilla_pedidos_7d", "planilla_ganancia_7d"]);   // salen de la planilla Pedidos, no del lector
 export const dependeWhatsApp = (metrica) => !SIN_LECTOR.has(metrica);
+// Horas de silencio que cuentan: de noche (00 a 8 h AR, LECTOR_NOCHE_HASTA) es normal que nadie escriba, así que no suman.
+// Antes, si el último mensaje era de la 1 de la mañana, a las 7 ya salía "lector caído" aunque anduviera perfecto.
+export function horasActivas(desde, hasta, finNoche = 8) {
+  if (hasta - desde > 3 * DIA) return (hasta - desde) / H;   // días enteros sin nada: caído seguro, no hace falta contar fino
+  const paso = 5 * 60e3; let n = 0;
+  for (let t = desde; t < hasta; t += paso) if (new Date(t - AR).getUTCHours() >= finNoche) n += Math.min(paso, hasta - t);
+  return n / H;
+}
 export async function estadoLector(env, ultimo, ahora = Date.now()) {
   const umbral = +(env.LECTOR_CAIDO_H || 6);
   const horas = ultimo ? (ahora - ultimo) / H : null;
-  const caido = horas != null && horas > umbral;   // sin ningún mensaje guardado (base nueva) no hay con qué comparar
+  const caido = horas != null && horasActivas(ultimo, ahora, +(env.LECTOR_NOCHE_HASTA ?? 8)) > umbral;   // sin ningún mensaje guardado (base nueva) no hay con qué comparar
   let caidas = []; try { caidas = JSON.parse((await kvGet(env, "lector_caidas")) || "[]"); } catch {}
   const abierta = caidas.find((c) => !c.hasta);
   let cambio = false;
@@ -210,7 +218,8 @@ export async function hechos(env, { dias = 14 } = {}) {
     todas(env, "SELECT id, ts, texto, formato, gancho, alcance, vistas, guardados, compartidos, comentarios FROM ig_posts WHERE ts>=? AND tipo='REELS' ORDER BY ts", ahora - 90 * DIA),
     todas(env, "SELECT id, media, usuario, texto, ts FROM ig_comentarios WHERE ts>=?", s7),
   ]);
-  const lector = await estadoLector(env, (await env.DB.prepare("SELECT MAX(ts) t FROM w_msg").first().catch(() => null))?.t || 0, ahora);
+  // lector_ultimo = la última vez que el lector dio señales (mensajes, reacciones o el aviso de "vinculado"): misma regla que el cartel del panel
+  const lector = await estadoLector(env, Math.max((await env.DB.prepare("SELECT MAX(ts) t FROM w_msg").first().catch(() => null))?.t || 0, +(await kvGet(env, "lector_ultimo")) || 0), ahora);
   const porConv = Object.fromEntries(convs.map((c) => [c.conv, c]));
   const activo = (c) => !["perdido", "vendido", "no_cliente"].includes(c.etapa);
 

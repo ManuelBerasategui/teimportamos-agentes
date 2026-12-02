@@ -89,6 +89,20 @@ chk("lo medido durante la caída va a sin_datos con el período", est("durante")
   db.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('lector_estado', ?)").run(JSON.stringify({ evento: "logged_out", cuando: Date.now() }));
   const s2 = await T.saludLector(env);
   chk("panel: si WhatsApp lo desvinculó después del último mensaje, cartel de desvinculado aunque haga poco", s2.caido && s2.desvinculado);
+  // Al volver a vincularlo (Termux avisa "paired") el cartel se va enseguida, sin esperar el primer mensaje
+  const qr = new Request("https://x/lector/qr", { method: "POST", headers: { Authorization: "Bearer x", "Content-Type": "application/json" }, body: JSON.stringify({ qr: "", estado: "paired" }) });
+  await L.rutaLector(env, qr, new URL(qr.url));
+  const s3 = await T.saludLector(env);
+  chk("panel: recién vinculado (paired) se va el cartel de desvinculado", !s3.caido && !s3.desvinculado);
+  // La noche no cuenta: último mensaje 23:30, a las 7:30 nadie escribió todavía y el lector anda
+  db.exec("DELETE FROM w_msg"); db.exec("DELETE FROM kv WHERE k IN ('lector_ultimo','lector_caidas','lector_estado')");
+  const t = (s) => Date.parse(s + "-03:00");
+  msg("5493410000001", 0, "buenas noches", t("2026-12-01T23:30:00"));
+  chk("panel: 8 h de silencio de noche (23:30 a 7:30) no es caída", (await T.saludLector(env, t("2026-12-02T07:30:00"))).caido === false);
+  chk("panel: a las 10 de la mañana (2,5 h de día sin nada) tampoco", (await T.saludLector(env, t("2026-12-02T10:00:00"))).caido === false);
+  chk("panel: a las 15 (7,5 h de día sin nada) sí es caída", (await T.saludLector(env, t("2026-12-02T15:00:00"))).caido === true);
+  chk("horas activas: de 1:00 a 8:30 cuenta solo media hora", Math.abs(M.horasActivas(t("2026-12-02T01:00:00"), t("2026-12-02T08:30:00")) - 0.5) < 0.01);
+  db.exec("DELETE FROM kv WHERE k IN ('lector_caidas')");
   delete env.LECTOR_TOKEN;
   const { PANEL_P } = await import(dir + "/panel-p.js"), { PANEL_805 } = await import(dir + "/lector-panel.js");
   chk("panel: el cartel está arriba de todo, se revisa solo y lleva a Conexión", PANEL_P.includes('id="lectorCaido"') && PANEL_P.includes('api("lector")') && PANEL_P.includes('href="/panel/805?v=conf"') && PANEL_805.includes("get('v')==='conf')vista('conf')"));
