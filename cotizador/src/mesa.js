@@ -1080,15 +1080,29 @@ export async function guardarML(env, b) {
 export async function diagMesa(env) { const h = await hechos(env); return { texto: textoHechos(h), hechos: h, estado: await estadoMesa(env) }; }
 
 // ---------------------------------------------------------------------------
-// WEB (PostHog): cada 14 días (FOTO_CADA_DIAS) se saca una foto de los insights de PostHog y la mesa corre una vez con esos datos
-// nuevos (avisa por Telegram con las decisiones). Entre fotos, las corridas de todos los días siguen viendo la última.
-// Se revisa una vez por hora (minuto 5); si PostHog falla, se reintenta a la hora siguiente.
+// WEB (PostHog): DOMINGO POR MEDIO a las 08:05 (hora AR) se saca una foto de los insights de PostHog (últimos 14 días, FOTO_CADA_DIAS)
+// y la mesa corre una vez con esos datos nuevos (avisa por Telegram). Así el lunes ya se sabe qué cupos sacar y la info nueva no cae
+// a mitad de semana. El calendario es fijo: "Analizar ahora" del panel saca una foto extra pero NO corre la fecha del próximo domingo.
+// Entre fotos, las corridas de todos los días siguen viendo la última. Si PostHog falla, reintenta cada hora ese mismo domingo.
+const FOTO_ANCLA = Date.parse("2026-12-06T00:00:00-03:00");   // domingo 06/12/2026: primera foto con este calendario; de ahí, cada 2 semanas
+const FOTO_HORA = 8 * H + 5 * 60e3;                            // 08:05 hora AR, siempre a la misma hora
+const inicioDiaAR = (ts) => Date.parse(diaAR(ts) + "T00:00:00-03:00");
+const domingoDeFoto = (ts) => { const d0 = inicioDiaAR(ts), sem = Math.round((d0 - FOTO_ANCLA) / (7 * DIA)); return new Date(ts - AR).getUTCDay() === 0 && sem >= 0 && sem % 2 === 0; };
+// La próxima foto programada (domingo por medio, 08:05) que todavía no se sacó
+export function proximaFotoWeb(ahora = Date.now(), ult = 0) {
+  for (let i = 0; i <= 21; i++) {
+    const t = inicioDiaAR(ahora) + i * DIA + FOTO_HORA;
+    if (domingoDeFoto(t) && t + 6 * H > ahora && !(ult >= t - 5 * 60e3 && ult < t + 6 * H)) return t;
+  }
+  return null;
+}
 export async function cronFotoWeb(env, iaJSON, ts = Date.now(), avisar = null, { forzar = false } = {}) {
   if (!env.DB || !env.POSTHOG_PERSONAL_KEY || !env.POSTHOG_PROJECT_ID) return { ok: false, motivo: "faltan las claves de PostHog" };
   if (!forzar && new Date(ts).getUTCMinutes() !== 5) return { ok: false, motivo: "no es la hora" };
+  if (!forzar && !(domingoDeFoto(ts) && ts - inicioDiaAR(ts) >= FOTO_HORA - 5 * 60e3)) return { ok: false, motivo: "no toca: va domingo por medio a las 08:05" };
   await prepararMesa(env);
   const ult = +((await kvGet(env, "posthog_foto_ts")) || 0);
-  if (!forzar && ts - ult < FOTO_CADA_DIAS * DIA - H) return { ok: false, motivo: "la última foto tiene menos de " + FOTO_CADA_DIAS + " días" };
+  if (!forzar && ult >= inicioDiaAR(ts) + FOTO_HORA - 5 * 60e3) return { ok: false, motivo: "la foto de este domingo ya está" };
   const foto = await fotoWeb(env, { ahora: ts });
   if (!foto.ok) { console.log("PostHog foto:", foto.falta); return foto; }
   const previa = await kvGet(env, "posthog_foto");
@@ -1102,5 +1116,5 @@ export async function estadoFotoWeb(env) {
   await prepararMesa(env);
   let foto = null; try { foto = JSON.parse((await kvGet(env, "posthog_foto")) || "null"); } catch {}
   const ult = +((await kvGet(env, "posthog_foto_ts")) || 0);
-  return { foto, proxima: ult ? ult + FOTO_CADA_DIAS * DIA : null, cada_dias: FOTO_CADA_DIAS, claves: !!(env.POSTHOG_PERSONAL_KEY && env.POSTHOG_PROJECT_ID) };
+  return { foto, proxima: proximaFotoWeb(Date.now(), ult), cada_dias: FOTO_CADA_DIAS, claves: !!(env.POSTHOG_PERSONAL_KEY && env.POSTHOG_PROJECT_ID) };
 }

@@ -85,19 +85,32 @@ const ia = async (_e, p) => {
   if (/^DISCUSIÓN DE LA MESA/.test(p)) return null;
   return { resumen: "ok", hallazgos: [], hipotesis: [], ideas: [], para_manuel: [] };
 };
-const base = Date.UTC(2026, 10, 18, 15, 5);   // minuto 5
+const D = 86400e3, H = 3600e3;
+const base = Date.parse("2026-12-06T08:05:00-03:00");   // domingo 06/12 08:05 (hora AR): primera foto del calendario domingo por medio
 chk("fuera del minuto 5 no hace nada", (await M.cronFotoWeb(env, ia, base + 60e3)).motivo === "no es la hora" && !prompts.length);
+chk("el domingo antes de las 8 no corre", (await M.cronFotoWeb(env, ia, base - 2 * H)).ok === false && !prompts.length);
+chk("un miércoles no corre solo", (await M.cronFotoWeb(env, ia, base + 3 * D)).ok === false && !prompts.length);
+chk("el domingo anterior (semana que no toca) no corre", (await M.cronFotoWeb(env, ia, base - 7 * D)).ok === false && !prompts.length);
+chk("antes de la primera foto, el próximo es el domingo 06/12 08:05", M.proximaFotoWeb(Date.parse("2026-12-02T12:00:00-03:00"), 0) === base);
 const r1 = await M.cronFotoWeb(env, ia, base);
 chk("la primera vez saca la foto y la guarda", r1.ok && JSON.parse(db.prepare("SELECT v FROM kv WHERE k='posthog_foto'").get().v).texto.includes("Tarjetas NFC: 42"));
 chk("la mesa corre con los datos de la web (agentes de redes, productos e integrador)", r1.mesa && prompts.filter((p) => /WEB \(PostHog, foto del/.test(p) && /Tarjetas NFC: 42/.test(p)).length >= 3 && /AGENTE DE PRODUCTOS[\s\S]*WEB \(PostHog/.test(prompts.join("\n")) && /INTEGRADOR[\s\S]*WEB \(PostHog/.test(prompts.find((p) => /INTEGRADOR/.test(p))));
 chk("el agente de WhatsApp no recibe la web (no cambia su foco)", !/WEB \(PostHog/.test(prompts.find((p) => /AGENTE DE WHATSAPP/.test(p)) || ""));
 chk("avisa con las decisiones, marcando que son datos nuevos de la web", env.__captura.some((x) => /datos nuevos de la web \(PostHog, últimos 14 días\)/.test(x) && /42 clics/.test(x)));
 const n1 = prompts.length;
-chk("antes de 14 días no vuelve a consultar", (await M.cronFotoWeb(env, ia, base + 3 * 86400e3)).ok === false && prompts.length === n1);
-const r3 = await M.cronFotoWeb(env, ia, base + 14 * 86400e3);
-chk("a los 14 días saca otra foto y guarda la anterior", r3.ok && db.prepare("SELECT v FROM kv WHERE k='posthog_foto_ant'").get() && prompts.length > n1);
+chk("una hora después, el mismo domingo, no repite", (await M.cronFotoWeb(env, ia, base + H)).ok === false && prompts.length === n1);
+chk("el domingo siguiente no toca (va domingo por medio)", (await M.cronFotoWeb(env, ia, base + 7 * D)).ok === false && prompts.length === n1);
+// "Analizar ahora" un miércoles: saca una foto extra pero no corre el calendario
+const rm = await M.cronFotoWeb(env, ia, base + 10 * D, null, { forzar: true });
+const n2 = prompts.length;
+chk("a mano un miércoles sí analiza", rm.ok && n2 > n1);
+chk("después de analizar a mano, el próximo sigue siendo el domingo de la semana siguiente", M.proximaFotoWeb(base + 10 * D, base + 10 * D) === base + 14 * D);
+const r3 = await M.cronFotoWeb(env, ia, base + 14 * D);
+chk("a los 14 días (domingo) saca otra foto aunque haya habido una a mano, y guarda la anterior", r3.ok && db.prepare("SELECT v FROM kv WHERE k='posthog_foto_ant'").get() && prompts.length > n2);
+chk("si PostHog falló a las 8, reintenta a las 9 del mismo domingo", M.proximaFotoWeb(base + 28 * D + H, 0) === base + 28 * D);
+chk("el próximo después de esa es 2 domingos más tarde", M.proximaFotoWeb(base + 14 * D + H, base + 14 * D) === base + 28 * D);
 const est = await M.estadoFotoWeb(env);
-chk("el panel ve la foto y cuándo toca la próxima", est.claves && est.foto?.texto && est.proxima === base + 28 * 86400e3);
+chk("el panel ve la foto y cuándo toca la próxima (un domingo a las 08:05)", est.claves && est.foto?.texto && new Date(est.proxima - 3 * H).getUTCDay() === 0 && new Date(est.proxima - 3 * H).toISOString().slice(11, 16) === "08:05");
 const h = await M.hechos(env);
 chk("las corridas de todos los días también ven la última foto", /WEB \(PostHog/.test(M.textoHechos(h)) && !/WEB \(PostHog/.test(M.textoHechos(h, ["embudo"])));
 chk("la página del panel muestra la foto y el botón", /\/panel\/api\/web\/foto/.test(P.PANEL_WEB) && /Analizar ahora/.test(P.PANEL_WEB));

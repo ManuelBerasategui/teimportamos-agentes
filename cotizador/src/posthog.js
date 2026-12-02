@@ -130,8 +130,8 @@ var J=function(u,o){return fetch(u,o).then(function(r){return r.json()}).catch(f
 function cargar(){$("#x").innerHTML='<p class="av">Leyendo PostHog…</p>';Promise.all([J("/panel/api/web/metricas?d="+D),J("/panel/api/web/insights?d="+D)]).then(function(r){pintar(r[0],r[1])})}
 function mesa(){J("/panel/api/web/foto").then(function(e){if(!e){$("#mesa").innerHTML='<p>No se pudo cargar.</p>';return}
  if(!e.claves){$("#mesa").innerHTML='<p>Faltan POSTHOG_PERSONAL_KEY y POSTHOG_PROJECT_ID en Cloudflare.</p>';return}
- var f=e.foto,pr=e.proxima?new Date(e.proxima).toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"}):"en la próxima hora";
- $("#mesa").innerHTML='<p><b>La mesa de agentes analiza estos datos cada '+e.cada_dias+' días</b> y te manda decisiones.<br>'+(f?'Último análisis: '+dm(f.dia)+' · próximo: '+pr:'Todavía no analizó la web.')+'</p><button class="btn" id="fb">Analizar ahora</button>';
+ var f=e.foto,pr=e.proxima?new Date(e.proxima).toLocaleDateString("es-AR",{weekday:"long",day:"2-digit",month:"2-digit",timeZone:"America/Argentina/Buenos_Aires"})+" a las 8 h":"sin fecha";
+ $("#mesa").innerHTML='<p><b>La mesa de agentes analiza estos datos domingo por medio (los últimos '+e.cada_dias+' días)</b> y te manda decisiones, así el lunes ya sabés qué cupos sacar.<br>'+(f?'Último análisis: '+dm(f.dia)+' · ':'')+'próximo: '+pr+'</p><button class="btn" id="fb">Analizar ahora</button><p class="av">"Analizar ahora" saca un análisis extra; no cambia la fecha del próximo domingo.</p>';
  $("#fb").onclick=function(){var b=this;b.disabled=true;b.textContent="Analizando (1 o 2 minutos)…";J("/panel/api/web/foto",{method:"POST"}).then(function(x){if(!x||!x.ok)alert((x&&(x.falta||x.motivo))||"No se pudo");mesa()})}})}
 [].forEach.call(document.querySelectorAll("#seg button"),function(b){b.onclick=function(){D=+b.dataset.d;[].forEach.call(document.querySelectorAll("#seg button"),function(x){x.className=x===b?"on":""});cargar()}});
 cargar();mesa();
