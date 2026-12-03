@@ -19,6 +19,8 @@ const msg = (conv, yo, texto, ts) => db.prepare("INSERT INTO w_msg (id,conv,grup
 const conv = (c, nombre, producto, ultTs, ultYo, punt = 5) => db.prepare("INSERT INTO w_conv (conv,nombre,grupo,primer_ts,ult_ts,ult_yo,ult_cliente_ts,ult_yo_ts,ult_texto,n,puntaje,etapa,producto,archivado) VALUES (?,?,0,?,?,?,?,?,'',5,?,'cotizado',?,0)").run(c, nombre, h(30), ultTs, ultYo, h(3), ultYo ? ultTs : h(4), punt, producto);
 conv("5493410000101", "Ana Lopez", "suecos", h(3), 1); msg("5493410000101", 1, "hola! tenemos cupo de suecos para tu local", h(5)); msg("5493410000101", 0, "me interesan los suecos, pasame", h(4)); msg("5493410000101", 1, "te mando fotos y precios: 20 u a USD 20 c/u", h(3));
 conv("5493410000109", "Hugo", "ropa", h(6), 0); msg("5493410000109", 1, "las remeras salen USD 4", h(7)); msg("5493410000109", 0, "lo veo y te digo", h(6));
+conv("5493410000111", "Conect Cell - Servicio Tecnico Profesional", "fundas", h(6), 0); msg("5493410000111", 1, "las fundas salen USD 2, para tu local", h(7)); msg("5493410000111", 0, "dale gracias, lo veo y te digo", h(6));
+conv("5493410000112", "Lu Celulares", "auriculares", h(6), 0); msg("5493410000112", 1, "los auriculares salen USD 4", h(7)); msg("5493410000112", 0, "gracias, despues te aviso", h(6));
 conv("5493410000110", "Iris", "suecos", h(5), 1); msg("5493410000110", 1, "tenemos suecos a USD 20, te interesa?", h(5));
 conv("5493410000102", "Beto", "mallas", h(4), 0); msg("5493410000102", 1, "las mallas salen USD 9", h(5)); msg("5493410000102", 0, "genial gracias", h(4));
 conv("5493410000103", "Caro", "nfc", h(2), 0); msg("5493410000103", 1, "las tarjetas NFC salen USD 5", h(3)); msg("5493410000103", 0, "no me interesa, gracias", h(2));
@@ -32,6 +34,7 @@ const cands = await C.candidatosCampana(env);
 const por = Object.fromEntries(cands.map((x) => [x.nombre.split(" ")[0], x]));
 chk("elige a Ana (le interesaron los suecos y no volvió), Beto ('gracias') y Hugo ('lo veo y te digo')", !!por.Ana && !!por.Beto && !!por.Hugo);
 chk("Ana va por el segmento suecos", por.Ana?.segmento === "suecos");
+chk("no elige a un servicio técnico ni a quien solo habló de electrónica aunque haya cerrado con gracias", !cands.some((x) => /Conect|Lu /.test(x.nombre)));
 chk("no elige a quien nunca contestó lo de suecos", !por.Iris);
 chk("no elige a quien dijo 'no me interesa'", !por.Caro);
 chk("no elige a quien nos hizo una pregunta sin responder", !por.Dani);

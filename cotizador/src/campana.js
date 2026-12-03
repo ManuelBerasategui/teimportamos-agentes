@@ -19,8 +19,10 @@ export const CAMPANA = {
 
 const listaPrecios = (c = CAMPANA) => c.precios.map(([u, p], i) => `${u}${i === c.precios.length - 1 ? " o más" : ""} u a ${p}`).join(", ");
 // Afinidad: el bolso sirve para cualquiera que revenda (moda, accesorios, regalería, celulares, bazar). Solo se descartan rubros que no venden al público.
-const RE_INTERES = /calzad|zapat|zapas|sandal|suec|crocs|ropa|indument|mallas?\b|remeras?|buzos?|moda|boutique|showroom|carter|bols|mochil|ri[ñn]oner|billeter|accesori|bijou|regaler|bazar|celular|fundas?\b|cotill|perfum|cosm[eé]t|maquill|feria|tienda|local/i;
-const RE_NO_AFIN = /repuest|autopart|ferreter|veterinar|inmobiliar|farmac|construcc|taller mec|insumos|maquinaria|industrial/i;
+// Afinidad: el bolso es un accesorio de moda. Solo a quien vende ropa, calzado, carteras, accesorios, bijou o regalería (o se interesó en eso).
+const RE_INTERES = /calzad|zapat|zapas|sandal|suec|crocs|ojota|ropa|indument|mallas?\b|remeras?|buzos?|moda|boutique|showroom|carter|bolsos?\b|mochil|ri[ñn]oner|billeter|accesorios de moda|bijou|regaler|marroquin|lencer|feria americana|tienda de ropa|local de ropa/i;
+// Rubros que no tienen nada que ver (un servicio técnico de celulares no vende carteras)
+const RE_NO_AFIN = /servicio t[eé]cnico|t[eé]cnico|cell\b|celulares|repuest|reparaci|autopart|ferreter|electr[oó]nic|inform[aá]tic|computaci|gamer|barber|peluquer|veterinar|inmobiliar|farmac|kiosco|librer|construcc|taller|insumos|maquinaria|industrial/i;
 const RE_NO = /\bno (me )?(interesa|sirve|gracias|va|voy a (comprar|seguir))|lo dejo\b|lo dejamos\b|dej[aá] de escribir|no me escrib|no molest|borr[aá]me|dar de baja|ya tengo proveedor|no me convenc/i;
 const RE_ACUSE = /^\s*(ok(a|as|ey|is)?|okay|dale|gracias|muchas gracias|mil gracias|genial|perfecto|buen[ií]simo|bueno|b[aá]rbaro|joya|listo|de una|👍|🙏|❤️|😊|🙌)[\s!.,a-záéíóúñ👍🙏]{0,40}$/i;
 // La charla se cerró con un "después te aviso", "lo veo y te digo", "lo pienso", "gracias"...
@@ -92,11 +94,10 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
       if (!cerro && !suecos) return;
       if (ult.yo && !suecos && !cerro) return;
       const todo = ms.map((m) => m.texto).join(" ") + " " + (f.producto || "") + " " + (f.perfil || "");
-      const afin = RE_INTERES.test(todo + " " + (f.nombre || ""));
-      const comercio = /revend|revent|mayorist|local|negocio|tienda|emprend|comercio|vender|vendo/i.test(todo + " " + (f.nombre || ""));
-      if (!afin && !comercio) return;                                                                   // no habló de nada relacionado: es mensaje desperdiciado
-      if (RE_NO_AFIN.test((f.nombre || "") + " " + (f.producto || "")) && !RE_INTERES.test(cli.map((m) => m.texto).join(" "))) return;   // rubro que no vende al público
-      const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (suecos ? 8 : 0) + (cerro ? 4 : 0) + (/carter|bols|ri[ñn]oner|accesori|bijou|regaler|celular|fundas?|moda|ropa/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
+      const afin = suecos || RE_INTERES.test(cli.map((m) => m.texto).join(" ") + " " + (f.producto || "") + " " + (f.perfil || "") + " " + (f.nombre || ""));   // lo que dijo EL CLIENTE, no lo que le ofrecimos
+      if (!afin) return;                                                                                // nunca habló de moda/accesorios: mensaje desperdiciado
+      if (RE_NO_AFIN.test((f.nombre || "") + " " + (f.perfil || ""))) return;                          // el nombre dice otro rubro (ej. servicio técnico)
+      const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (suecos ? 8 : 0) + (cerro ? 4 : 0) + (/carter|bols|ri[ñn]oner|accesori|bijou|regaler|moda|ropa/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
       const ultYo = [...ms].reverse().find((m) => m.yo);
       out.push({ ...f, puntos, segmento: suecos ? "suecos" : "cerro", charla: ms.slice(-8), cli_ultimo: !ult.yo, ult_cli_txt: !ult.yo ? String(ult.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) : "", ult_yo_txt: String(ultYo?.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) });
     });
@@ -134,7 +135,7 @@ Respondé SOLO JSON: {"mensajes":[{"n":1,"mensaje":"..."}]}`, { prioridad: true 
 // Lista para la PC (misma forma que /seguimientos). Guarda la tanda del día en kv para no recalcular en cada pedido.
 export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 } = {}) {
   const c = await campanaActiva(env); if (!c) return null;
-  const hoy = diaAR(), clave = "camp_lista5:" + c.id;
+  const hoy = diaAR(), clave = "camp_lista6:" + c.id;
   let est = null; try { est = JSON.parse((await kv(env, clave)) || "null"); } catch {}
   if (!est || est.dia !== hoy) {
     const cands = (await candidatosCampana(env, c)).slice(0, Math.round(c.meta * 1.4));
@@ -154,7 +155,7 @@ export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 
 // Al confirmarse un envío: queda registrado (para medir qué variante respondió más) y sale de la lista
 export async function marcarCampana(env, conv) {
   const c = await campanaActiva(env); if (!c) return false;
-  const clave = "camp_lista5:" + c.id;
+  const clave = "camp_lista6:" + c.id;
   let est = null; try { est = JSON.parse((await kv(env, clave)) || "null"); } catch {}
   const it = est?.items?.find((f) => String(f.conv) === String(conv)); if (!it) return false;
   if (!est.enviados.includes(String(conv))) est.enviados.push(String(conv));
