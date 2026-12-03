@@ -1,28 +1,32 @@
 // Campaña de seguimientos: mientras está activa, seguimientos.bat manda SOLO mensajes promocionando el cupo de la campaña
-// (hoy: suecos) a clientes elegidos de los chats privados, personalizados según lo que hablamos con cada uno.
+// (hoy: bolso celular) a clientes elegidos de los chats privados, personalizados según lo que hablamos con cada uno.
 // Prueba dos estilos: A (con la lista de precios) y B (sin precios, ofrece pasarla). Cada envío queda en w_hito tipo 'campana'.
 // Para apagarla: poner activa:false (o kv "campana_off" = "1").
 
 export const CAMPANA = {
-  id: "suecos-cierre-2911",
+  id: "bolso-celular-0312",
   activa: true,
-  hasta: "2026-11-29",          // después de este día se apaga sola
-  meta: 100,                    // mensajes por día
-  tanda: 50,                    // la PC se corta cada 50; se vuelve a prender para la siguiente tanda
-  cierre: "HOY cerramos los cupos de suecos (último día para reservar)",
-  producto: "suecos",
-  descripcion: "suecos con plantilla de corcho, suela antideslizante y hebilla regulable, en negro, camel y crudo; el calzado tendencia de este verano",
-  precios: [[20, "20"], [35, "18"], [50, "16,5"], [70, "16"], [100, "15"]],   // [unidades, USD por unidad]
-  limitado: "unidades limitadas",
+  hasta: "2026-12-12",          // después de este día se apaga sola
+  meta: 50,                     // mensajes por día
+  tanda: 50,
+  producto: "bolso celular",
+  re_producto: /bols(o|ito)s? (de |para )?celular|bols(o|ito)s? t[aá]ctil|porta ?celular|endaycon/i,   // si ya le hablamos de esto, no se repite
+  descripcion: "bolso/riñonera para celular con ventana táctil (se usa el celu sin sacarlo), correa cruzada, varios bolsillos para tarjetas y billetes, cierre con traba dorada; colores Rosa, Negro, Rojo, Gris, Azul y Verde, combinables en el mismo pedido",
+  precios: [[25, "$28.000"], [50, "$25.000"], [75, "$23.500"]],   // [unidades, pesos por unidad]
+  aclaracion: "precios en pesos argentinos por unidad, todo incluido desde China (producto, envío e impuestos)",
+  limitado: "oferta por cupo",
 };
 
-const listaPrecios = (c = CAMPANA) => c.precios.map(([u, p]) => `${u} u a USD ${p}`).join(", ");
-// Solo clientes afines al producto: calzado, ropa, moda, mallas o reventa de indumentaria. Un servicio técnico de celulares no.
-const RE_INTERES = /calzad|zapat|zapa\b|zapas|sandal|ojota|suec|crocs|ropa|indument|mallas?\b|shorts?\b|remeras?|buzos?|camperas?|moda|boutique|showroom|vestimenta|outfit|textil|feria americana|tienda de ropa|local de ropa/i;
-const RE_NO_AFIN = /servicio t[eé]cnico|t[eé]cnico|celular|cell\b|repuest|autopart|ferreter|electr[oó]nic|inform[aá]tic|computaci|gamer|barber|peluquer|veterinar|inmobiliar|farmac|kiosco|librer|construcc|taller mec|insumos/i;
+const listaPrecios = (c = CAMPANA) => c.precios.map(([u, p], i) => `${u}${i === c.precios.length - 1 ? " o más" : ""} u a ${p}`).join(", ");
+// Afinidad: el bolso sirve para cualquiera que revenda (moda, accesorios, regalería, celulares, bazar). Solo se descartan rubros que no venden al público.
+const RE_INTERES = /calzad|zapat|zapas|sandal|suec|crocs|ropa|indument|mallas?\b|remeras?|buzos?|moda|boutique|showroom|carter|bols|mochil|ri[ñn]oner|billeter|accesori|bijou|regaler|bazar|celular|fundas?\b|cotill|perfum|cosm[eé]t|maquill|feria|tienda|local/i;
+const RE_NO_AFIN = /repuest|autopart|ferreter|veterinar|inmobiliar|farmac|construcc|taller mec|insumos|maquinaria|industrial/i;
 const RE_NO = /\bno (me )?(interesa|sirve|gracias|va|voy a (comprar|seguir))|lo dejo\b|lo dejamos\b|dej[aá] de escribir|no me escrib|no molest|borr[aá]me|dar de baja|ya tengo proveedor|no me convenc/i;
 const RE_ACUSE = /^\s*(ok(a|as|ey|is)?|okay|dale|gracias|muchas gracias|mil gracias|genial|perfecto|buen[ií]simo|bueno|b[aá]rbaro|joya|listo|de una|👍|🙏|❤️|😊|🙌)[\s!.,a-záéíóúñ👍🙏]{0,40}$/i;
-// Cliente "activo": hay plata o un pedido en el medio (pagó, señó, está esperando que le llegue). A esos NO se les manda promoción.
+// La charla se cerró con un "después te aviso", "lo veo y te digo", "lo pienso", "gracias"...
+const RE_CIERRE = /gracias|despu[eé]s te (aviso|digo|confirmo|escribo)|te (aviso|digo|confirmo|escribo) (despu[eé]s|luego|m[aá]s tarde|ma[ñn]ana|la semana)|lo (veo|pienso|charlo|consulto|hablo)|(veo|pienso|consulto|charlo) y te (digo|aviso|confirmo)|cualquier cosa (te|les) (aviso|escribo|digo)|lo tengo en cuenta|en estos d[ií]as te|m[aá]s adelante|por ahora (no|estoy)|ahora no puedo|cuando (pueda|tenga|cobre)|lo voy a pensar|\bok\b|\bdale\b|genial|perfecto|listo|joya|buen[ií]simo|👍|🙏/i;
+// Le mandamos fotos/precios (por ejemplo de suecos) y no volvió
+const RE_MANDAMOS_INFO = /usd|\$\s?\d|c\/u|precio|te paso|te mando|fotos?|cat[aá]logo|cupo/i;
 export const RE_ACTIVO = /te (lo|los|las|la) (mando|mandamos|env[ií]o|enviamos|despacho|despachamos)|te (vamos|voy) a (mandar|enviar)|te van a llegar|cuando (te )?lleguen?|apenas lleguen?|ya (te )?(lo|los|las) (mand|envi)|reservad[oa]s? (a tu nombre|para vos)|te (lo|los) guardo|pag(o|u[eé]|aste|amos|ado)\b|transfer|comprobante|se[ñn]a(r|ste|mos)?\b|alias|cbu|cvu|factura|recib(imos|í) (el|tu) pago|tu pedido|su pedido|el pedido|despach|en camino|llega(ría)? (el|la|en)|cu[aá]ndo (me )?lleg|tracking|seguimiento del env|andreani|oca\b|correo argentino|retir(o|ar|ás) (el|en)/i;
 const diaAR = (ts = Date.now()) => new Date(ts - 3 * 3600e3).toISOString().slice(0, 10);
 
@@ -41,15 +45,17 @@ export async function campanaActiva(env) {
 export function mensajeCampana(f, variante, c = CAMPANA) {
   const nom = String(f.nombre || "").split(/\s+/)[0].replace(/[^\p{L}]/gu, "").toLowerCase();
   const hola = nom && nom.length > 1 && nom.length < 15 ? `hola ${nom}, como va?` : "hola, como va?";
-  const antes = f.producto && !/suec/i.test(f.producto) ? ` te escribo porque cuando hablamos de ${String(f.producto).toLowerCase().slice(0, 40)} me quedaste en mente para esto.` : "";
-  if (variante === "A") return `${hola}${antes} te aviso que hoy cerramos los cupos de suecos, son los últimos lugares. quedan así: ${listaPrecios(c)} c/u. si te sirve, reservás hoy y te guardo el lugar`;
-  return `${hola}${antes} hoy cerramos los cupos de suecos y quedan los últimos lugares. si querés te paso fotos y precios y reservás antes de que cierre`;
+  const antes = f.producto && !c.re_producto.test(f.producto) ? ` te escribo porque cuando hablamos de ${String(f.producto).toLowerCase().slice(0, 40)} me quedaste en mente.` : "";
+  if (variante === "A") return `${hola}${antes} tenemos en oferta el bolso para celular con ventana táctil, combinás colores en el mismo pedido: ${listaPrecios(c)} c/u, en pesos y todo incluido desde china. te interesa reservar?`;
+  return `${hola}${antes} tenemos en oferta el bolso para celular con ventana táctil, en 6 colores combinables, precio en pesos y todo incluido desde china. querés que te pase fotos y precios?`;
 }
 
 // Elige los clientes: chats privados con charla real, sin "no me interesa", sin algo pendiente de contestar, sin mensaje nuestro en las últimas 20 h
 export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
   const ahora = Date.now();
-  const ya = new Set(((await env.DB.prepare("SELECT conv FROM w_hito WHERE tipo='campana'").all().catch(() => ({}))).results || []).map((r) => String(r.conv)));
+  const hitos = (await env.DB.prepare("SELECT conv, ts, COALESCE(dato,'') AS dato FROM w_hito WHERE tipo='campana'").all().catch(() => ({}))).results || [];
+  const ya = new Set(hitos.filter((r) => String(r.dato).startsWith(c.id + "|")).map((r) => String(r.conv)));
+  const suecHito = new Map(hitos.filter((r) => /^suecos/.test(String(r.dato))).map((r) => [String(r.conv), r.ts]));
   const filas = (await env.DB.prepare(`SELECT conv, nombre, producto, puntaje, etapa, ult_ts, ult_yo, ult_texto, ult_cliente_ts, ult_yo_ts, COALESCE(perfil,'') AS perfil FROM w_conv
     WHERE grupo=0 AND COALESCE(archivado,0)=0 AND COALESCE(prov,0)=0 AND COALESCE(ult_cliente_ts,0) > ? AND ult_ts > ?
     ORDER BY COALESCE(puntaje,0) DESC, ult_ts DESC LIMIT 900`).bind(0, ahora - 120 * 864e5).all().catch(async () =>
@@ -70,19 +76,29 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
       const cli = ms.filter((m) => !m.yo); if (!cli.length) return;
       if (cli.some((m) => RE_NO.test(String(m.texto || "")))) return;                    // dijo que no
       const ult = ms[ms.length - 1];
-      if (!ult.yo && !RE_ACUSE.test(String(ult.texto || "")) && ahora - ult.ts < 10 * 864e5) return;   // nos debe respuesta a nosotros
       if (ms.some((m) => m.yo && ahora - m.ts < 20 * 3600e3)) return;                    // ya le escribimos hoy
       if (cli.some((m) => ahora - m.ts < 3 * 864e5)) return;                               // charla activa en los últimos 3 días: no se interrumpe con promo
       if (ms.some((m) => ahora - m.ts < 60 * 864e5 && RE_ACTIVO.test(String(m.texto || "")))) return;   // pagó / pedido en curso / esperando envío
-      if (ms.some((m) => m.yo && /suec/i.test(String(m.texto || "")))) return;            // ya le hablamos de suecos (a mano o por campaña)
+      if (ms.some((m) => m.yo && c.re_producto.test(String(m.texto || "")))) return;     // ya le ofrecimos este producto
+      // Segmento 1: la charla se cerró con un "gracias", "después te aviso", "lo veo y te digo"...
+      const ultCli = cli[cli.length - 1], txtCli = String(ultCli.texto || "");
+      const trasCli = ms.filter((m) => m.yo && m.ts > ultCli.ts);
+      const cerro = RE_CIERRE.test(txtCli) && txtCli.length < 220 && !/\?\s*$/.test(txtCli) && trasCli.length <= 2;
+      // Segmento 2: le hablamos de suecos (campaña o a mano), mostró interés, le mandamos fotos/precios y no volvió para reservar
+      const iSuec = ms.findIndex((m) => m.yo && /suec/i.test(String(m.texto || "")));
+      const suecos = (suecHito.has(String(f.conv)) || iSuec >= 0) && ult.yo
+        && cli.some((m) => m.ts > (suecHito.get(String(f.conv)) || ms[Math.max(iSuec, 0)].ts)) && RE_MANDAMOS_INFO.test(String(ult.texto || ""));
+      if (!ult.yo && !cerro) return;                                                       // nos debe respuesta / charla abierta
+      if (!cerro && !suecos) return;
+      if (ult.yo && !suecos && !cerro) return;
       const todo = ms.map((m) => m.texto).join(" ") + " " + (f.producto || "") + " " + (f.perfil || "");
       const afin = RE_INTERES.test(todo + " " + (f.nombre || ""));
       const comercio = /revend|revent|mayorist|local|negocio|tienda|emprend|comercio|vender|vendo/i.test(todo + " " + (f.nombre || ""));
       if (!afin && !comercio) return;                                                                   // no habló de nada relacionado: es mensaje desperdiciado
-      if (RE_NO_AFIN.test((f.nombre || "") + " " + (f.producto || "")) && !RE_INTERES.test(cli.map((m) => m.texto).join(" "))) return;   // rubro ajeno y nunca preguntó por ropa/calzado
-      const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (/calzad|zapat|zapas|sandal|ojota|suec|crocs/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
+      if (RE_NO_AFIN.test((f.nombre || "") + " " + (f.producto || "")) && !RE_INTERES.test(cli.map((m) => m.texto).join(" "))) return;   // rubro que no vende al público
+      const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (suecos ? 8 : 0) + (cerro ? 4 : 0) + (/carter|bols|ri[ñn]oner|accesori|bijou|regaler|celular|fundas?|moda|ropa/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
       const ultYo = [...ms].reverse().find((m) => m.yo);
-      out.push({ ...f, puntos, charla: ms.slice(-8), cli_ultimo: !ult.yo, ult_cli_txt: !ult.yo ? String(ult.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) : "", ult_yo_txt: String(ultYo?.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) });
+      out.push({ ...f, puntos, segmento: suecos ? "suecos" : "cerro", charla: ms.slice(-8), cli_ultimo: !ult.yo, ult_cli_txt: !ult.yo ? String(ult.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) : "", ult_yo_txt: String(ultYo?.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) });
     });
   }
   return out.sort((a, b) => b.puntos - a.puntos);
@@ -95,20 +111,19 @@ export async function escribirCampana(env, iaJSON, lista, c = CAMPANA) {
     const tanda = lista.slice(i, i + 10);
     let r = null;
     if (iaJSON) r = await iaJSON(env, `Atendés el WhatsApp de "Te Importamos" (Rosario): importamos para revendedores y comercios con cupos grupales.
-Hoy promocionamos por privado un CUPO DE ${c.producto.toUpperCase()}: ${c.descripcion}. Precios por par según cantidad (${c.limitado}): ${listaPrecios(c)}.
-Contexto: ${c.cierre || "nos estamos quedando sin cupos"}. Es el ÚLTIMO aviso: decí claro que HOY cierra el cupo (urgencia real, sin exagerar ni presionar).
-Tono: casual, como un mensaje que le mandás a un conocido, corto, nada de vendedor ni de folleto. Ejemplos del estilo que queremos (NO los copies, adaptalos a cada charla):
-- "hola como andas, te la tiro por si te sirve, traemos suecos por mayor y nos estamos quedando sin cupos, liquidamos los últimos. querés ver los precios? si te sirven, reservás"
-- "buenas! paso a dejarte acceso a los cupos de suecos, estamos largando los últimos. te doy prioridad si querés reservar, avisame y te mando fotos o precios"
-Escribí UN mensaje de WhatsApp para cada cliente, personalizado según lo que hablamos antes (nombrá lo que venía viendo o su negocio si sirve para conectar; si antes no avanzó por precio o cantidad, usalo a favor: arranca desde 20 unidades).
-Variante A: incluí la lista de precios completa, corta. Variante B: NO pongas precios; contá que quedan los últimos cupos y ofrecé mandarle fotos o precios.
-Reglas: rioplatense, voseo, minúsculas como chat, sin ¿ ni ¡, sin emojis, máximo 3 oraciones, una sola pregunta al final, no inventes datos ni plazos, no prometas descuentos extra, no digas que es un mensaje automático.
-${tanda.map((f, k) => `CLIENTE ${k + 1} · variante ${f.variante} · nombre: ${f.nombre || "-"} · venía viendo: ${f.producto || "-"}\n${f.charla.map((m) => (m.yo ? "Nosotros: " : "Cliente: ") + String(m.texto || "").replace(/\s+/g, " ").slice(0, 220)).join("\n")}`).join("\n\n")}
+Hoy ofrecemos por privado, EN OFERTA, el ${c.producto.toUpperCase()}: ${c.descripcion}. Precio por unidad según cantidad: ${listaPrecios(c)}. IMPORTANTE: ${c.aclaracion}; decilo siempre (en pesos, todo incluido desde china).
+Son clientes con los que ya hablamos y la charla quedó cerrada ("gracias", "después te aviso", "lo veo y te digo") o que se interesaron en los suecos y no volvieron a reservar. Retomá con naturalidad, sin reclamar que no contestaron.
+Tono: casual, como un mensaje a un conocido, corto, nada de vendedor ni de folleto. Ejemplo del estilo (NO lo copies, adaptalo):
+- "hola como andas, te la tiro por si te sirve: tenemos en oferta el bolso para celular con ventana táctil, combinás colores. sale en pesos y todo incluido desde china. querés que te pase fotos y precios?"
+Escribí UN mensaje de WhatsApp para cada cliente, personalizado según lo que hablamos antes (nombrá lo que venía viendo o su negocio si ayuda a conectar; si es segmento suecos, podés decir que como le interesaron los suecos le puede servir esto para sumar al local).
+Variante A: incluí la lista de precios completa, corta, y aclarando pesos y todo incluido. Variante B: NO pongas precios; contá la oferta, que es en pesos y todo incluido desde china, y ofrecé mandarle fotos y precios.
+Reglas: rioplatense, voseo, minúsculas como chat, sin ¿ ni ¡, sin emojis, máximo 3 oraciones, una sola pregunta al final, no inventes datos, plazos ni stock, no prometas descuentos extra, no digas que es un mensaje automático.
+${tanda.map((f, k) => `CLIENTE ${k + 1} · variante ${f.variante} · segmento: ${f.segmento || "-"} · nombre: ${f.nombre || "-"} · venía viendo: ${f.producto || "-"}\n${f.charla.map((m) => (m.yo ? "Nosotros: " : "Cliente: ") + String(m.texto || "").replace(/\s+/g, " ").slice(0, 220)).join("\n")}`).join("\n\n")}
 Respondé SOLO JSON: {"mensajes":[{"n":1,"mensaje":"..."}]}`, { prioridad: true }).catch(() => null);
     tanda.forEach((f, k) => {
       const m = (r?.mensajes || []).find((x) => +x.n === k + 1)?.mensaje;
       const limpio = String(m || "").replace(/[¿¡]/g, "").replace(/\s+/g, " ").trim();
-      const okA = f.variante !== "A" || /20/.test(limpio);
+      const okA = (f.variante !== "A" || /28\.?000/.test(limpio)) && /peso/i.test(limpio) && /inclu/i.test(limpio);
       f.mensaje = limpio.length > 30 && limpio.length < 600 && okA ? limpio : mensajeCampana(f, f.variante, c);
       f.ia = limpio.length > 30 && okA;
     });
@@ -119,7 +134,7 @@ Respondé SOLO JSON: {"mensajes":[{"n":1,"mensaje":"..."}]}`, { prioridad: true 
 // Lista para la PC (misma forma que /seguimientos). Guarda la tanda del día en kv para no recalcular en cada pedido.
 export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 } = {}) {
   const c = await campanaActiva(env); if (!c) return null;
-  const hoy = diaAR(), clave = "camp_lista4:" + c.id;
+  const hoy = diaAR(), clave = "camp_lista5:" + c.id;
   let est = null; try { est = JSON.parse((await kv(env, clave)) || "null"); } catch {}
   if (!est || est.dia !== hoy) {
     const cands = (await candidatosCampana(env, c)).slice(0, Math.round(c.meta * 1.4));
@@ -139,7 +154,7 @@ export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 
 // Al confirmarse un envío: queda registrado (para medir qué variante respondió más) y sale de la lista
 export async function marcarCampana(env, conv) {
   const c = await campanaActiva(env); if (!c) return false;
-  const clave = "camp_lista4:" + c.id;
+  const clave = "camp_lista5:" + c.id;
   let est = null; try { est = JSON.parse((await kv(env, clave)) || "null"); } catch {}
   const it = est?.items?.find((f) => String(f.conv) === String(conv)); if (!it) return false;
   if (!est.enviados.includes(String(conv))) est.enviados.push(String(conv));
