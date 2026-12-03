@@ -66,7 +66,7 @@ class Teclado:
         elif k == "Delete": s.pg.texto = ""
 class Pagina:
     def __init__(s): s.texto, s.enviados, s.urls = "", [], []; s.keyboard = Teclado(s)
-    def goto(s, u): s.urls.append(u)
+    def goto(s, u, **opciones): s.urls.append(u)   # el programa pasa wait_until y timeout (conexión lenta)
     def wait_for_selector(s, sel, timeout=0): return True
     def locator(s, sel): return Caja(s)
 llamadas = []

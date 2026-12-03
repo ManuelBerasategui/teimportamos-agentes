@@ -86,12 +86,14 @@ const ia = async (_e, p) => {
   return { resumen: "ok", hallazgos: [], hipotesis: [], ideas: [], para_manuel: [] };
 };
 const D = 86400e3, H = 3600e3;
-const base = Date.parse("2026-12-06T08:05:00-03:00");   // domingo 06/12 08:05 (hora AR): primera foto del calendario domingo por medio
+const base = Date.parse("2026-12-13T08:05:00-03:00");   // domingo 13/12 08:05 (hora AR): primera foto del calendario domingo por medio
 chk("fuera del minuto 5 no hace nada", (await M.cronFotoWeb(env, ia, base + 60e3)).motivo === "no es la hora" && !prompts.length);
 chk("el domingo antes de las 8 no corre", (await M.cronFotoWeb(env, ia, base - 2 * H)).ok === false && !prompts.length);
 chk("un miércoles no corre solo", (await M.cronFotoWeb(env, ia, base + 3 * D)).ok === false && !prompts.length);
 chk("el domingo anterior (semana que no toca) no corre", (await M.cronFotoWeb(env, ia, base - 7 * D)).ok === false && !prompts.length);
-chk("antes de la primera foto, el próximo es el domingo 06/12 08:05", M.proximaFotoWeb(Date.parse("2026-12-02T12:00:00-03:00"), 0) === base);
+chk("antes de la primera foto, el próximo es el domingo 13/12 08:05 (no el 06/12)", M.proximaFotoWeb(Date.parse("2026-12-03T12:00:00-03:00"), 0) === base && M.proximaFotoWeb(Date.parse("2026-12-06T09:00:00-03:00"), 0) === base);
+chk("el domingo 06/12 no corre", (await M.cronFotoWeb(env, ia, Date.parse("2026-12-06T08:05:00-03:00"))).ok === false && !prompts.length);
+chk("después del 13/12 viene el 27/12 y después el 10/01", M.proximaFotoWeb(base + H, base) === Date.parse("2026-12-27T08:05:00-03:00") && M.proximaFotoWeb(Date.parse("2026-12-27T09:00:00-03:00"), Date.parse("2026-12-27T08:05:00-03:00")) === Date.parse("2027-01-10T08:05:00-03:00"));
 const r1 = await M.cronFotoWeb(env, ia, base);
 chk("la primera vez saca la foto y la guarda", r1.ok && JSON.parse(db.prepare("SELECT v FROM kv WHERE k='posthog_foto'").get().v).texto.includes("Tarjetas NFC: 42"));
 chk("la mesa corre con los datos de la web (agentes de redes, productos e integrador)", r1.mesa && prompts.filter((p) => /WEB \(PostHog, foto del/.test(p) && /Tarjetas NFC: 42/.test(p)).length >= 3 && /AGENTE DE PRODUCTOS[\s\S]*WEB \(PostHog/.test(prompts.join("\n")) && /INTEGRADOR[\s\S]*WEB \(PostHog/.test(prompts.find((p) => /INTEGRADOR/.test(p))));

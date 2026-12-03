@@ -1084,7 +1084,7 @@ export async function diagMesa(env) { const h = await hechos(env); return { text
 // y la mesa corre una vez con esos datos nuevos (avisa por Telegram). Así el lunes ya se sabe qué cupos sacar y la info nueva no cae
 // a mitad de semana. El calendario es fijo: "Analizar ahora" del panel saca una foto extra pero NO corre la fecha del próximo domingo.
 // Entre fotos, las corridas de todos los días siguen viendo la última. Si PostHog falla, reintenta cada hora ese mismo domingo.
-const FOTO_ANCLA = Date.parse("2026-12-06T00:00:00-03:00");   // domingo 06/12/2026: primera foto con este calendario; de ahí, cada 2 semanas
+const FOTO_ANCLA = Date.parse("2026-12-13T00:00:00-03:00");   // domingo 13/12/2026: primera foto con este calendario (el 06/12 no); de ahí, cada 2 semanas (27/12, 10/01…)
 const FOTO_HORA = 8 * H + 5 * 60e3;                            // 08:05 hora AR, siempre a la misma hora
 const inicioDiaAR = (ts) => Date.parse(diaAR(ts) + "T00:00:00-03:00");
 const domingoDeFoto = (ts) => { const d0 = inicioDiaAR(ts), sem = Math.round((d0 - FOTO_ANCLA) / (7 * DIA)); return new Date(ts - AR).getUTCDay() === 0 && sem >= 0 && sem % 2 === 0; };
