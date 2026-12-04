@@ -7,8 +7,8 @@ export const CAMPANA = {
   id: "bolso-celular-0312",
   activa: true,
   hasta: "2026-12-12",          // después de este día se apaga sola
-  meta: 50,                     // mensajes por día
-  tanda: 50,
+  meta: 100,                    // mensajes por día
+  tanda: 100,
   producto: "bolso celular",
   re_producto: /bols(o|ito)s? (de |para )?celular|bols(o|ito)s? t[aá]ctil|porta ?celular|endaycon/i,   // si ya le hablamos de esto, no se repite
   descripcion: "bolso/riñonera para celular con ventana táctil (se usa el celu sin sacarlo), correa cruzada, varios bolsillos para tarjetas y billetes, cierre con traba dorada; colores Rosa, Negro, Rojo, Gris, Azul y Verde, combinables en el mismo pedido",

@@ -44,7 +44,7 @@ chk("no elige a quien pagó y espera su pedido", !por.Fede);
 chk("no elige a quien tiene la charla activa (últimos 3 días)", !por.Gabi);
 const r = await L.rutaLector(env, new Request("https://x/lector/seguimientos?listos=1&limite=20", { headers: { authorization: "Bearer t" } }), new URL("https://x/lector/seguimientos?listos=1&limite=20"), null, async () => null, {}).catch((e) => ({ json: async () => ({ err: String(e) }) }));
 const d = await r.json();
-chk("/seguimientos devuelve la campaña", d.campana === C.CAMPANA.id && d.lista?.length === 3 && d.objetivo === 50 && d.lista.every((x) => /pesos/.test(x.borrador) && /todo incluido desde china/.test(x.borrador)));
+chk("/seguimientos devuelve la campaña", d.campana === C.CAMPANA.id && d.lista?.length === 3 && d.objetivo === C.CAMPANA.meta && d.lista.every((x) => /pesos/.test(x.borrador) && /todo incluido desde china/.test(x.borrador)));
 const a = d.lista?.find((x) => x.variante === "A"), b = d.lista?.find((x) => x.variante === "B");
 chk("variante A con precios", !!a && /25 u a \$28\.000/.test(a.borrador) && /75 o más u a \$23\.500/.test(a.borrador));
 chk("variante B sin precios", !!b && !/\$|USD/.test(b.borrador) && /fotos y precios/.test(b.borrador));
