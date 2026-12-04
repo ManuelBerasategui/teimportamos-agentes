@@ -141,6 +141,13 @@ export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 
     const cands = (await candidatosCampana(env, c)).slice(0, Math.round(c.meta * 1.4));
     est = { dia: hoy, items: cands.map(({ charla, ...f }) => ({ ...f, charla })), enviados: [] };
   }
+  // Si se agotó la lista (muchos salteados porque no abrió el chat) y falta para la meta, se suman más candidatos
+  const pend = () => est.items.filter((f) => !excluir.has(String(f.conv)) && !est.enviados.includes(String(f.conv)));
+  if (pend().length < lim && est.enviados.length < c.meta && (est.recargas || 0) < 6) {
+    const hay = new Set(est.items.map((f) => String(f.conv)));
+    const mas = (await candidatosCampana(env, c, { max: 400 })).filter((f) => !hay.has(String(f.conv))).slice(0, 40);
+    est.items.push(...mas); est.recargas = (est.recargas || 0) + 1;
+  }
   const faltan = est.items.filter((f) => !f.mensaje && !excluir.has(String(f.conv)) && !est.enviados.includes(String(f.conv))).slice(0, lim);
   if (faltan.length) await escribirCampana(env, iaJSON, faltan, c);
   await kv(env, clave, JSON.stringify(est));

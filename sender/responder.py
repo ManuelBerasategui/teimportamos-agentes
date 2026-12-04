@@ -251,6 +251,23 @@ def mandar_envio(pg, e, fallidos):
 
 _ULT_REFRESCO = 0
 
+def abrir_chat(pg, conv):
+    """Abre el chat por número. Si WhatsApp tarda o muestra un cartel, cierra el cartel y reintenta una vez (antes salteaba chats que sí existen)."""
+    from playwright.sync_api import TimeoutError as PWTimeout
+    for intento in range(2):
+        try:
+            pg.wait_for_selector(CAJA, timeout=45000 if intento == 0 else 60000); return True
+        except PWTimeout:
+            try:
+                txt = pg.inner_text("body")[:4000].lower()
+                if "inválido" in txt or "invalid" in txt or "no está en whatsapp" in txt or "isn't on whatsapp" in txt: return False
+                pg.keyboard.press("Escape")
+            except Exception: pass
+            if intento == 0:
+                print("  El chat tarda en abrir: reintento…")
+                ir(pg, f"https://web.whatsapp.com/send?phone={conv}")
+    return False
+
 def mandar_seguimiento(pg, saltados):
     """Manda un seguimiento revisado del Worker, usando su borrador personalizado."""
     from playwright.sync_api import TimeoutError as PWTimeout
@@ -276,8 +293,7 @@ def mandar_seguimiento(pg, saltados):
         print(f"\nSeguimiento · {s.get('nombre', 'sin nombre')} ({s['conv']}): {texto}")
         try:
             ir(pg, f"https://web.whatsapp.com/send?phone={s['conv']}")
-            try: pg.wait_for_selector(CAJA, timeout=45000)
-            except PWTimeout: print("  No abrió el chat (¿número sin WhatsApp?). Lo salteo."); saltados.add(s["conv"]); continue
+            if not abrir_chat(pg, s["conv"]): print("  No abrió el chat (¿número sin WhatsApp?). Lo salteo."); saltados.add(s["conv"]); continue
             if not dormir(random.uniform(2, 4)): return False
             ult = ultimo_del_cliente(pg)
             if ult is None:   # la charla todavía no cargó (WhatsApp Web recién vinculado no trae el historial): espero un poco y vuelvo a mirar
