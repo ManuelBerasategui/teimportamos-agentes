@@ -14,3 +14,4 @@ perfil_ml/
 ml_debug.json
 perfil_buffer/
 buffer_debug.*
+log_seguimientos.txt

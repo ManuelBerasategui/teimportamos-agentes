@@ -12,6 +12,21 @@ from datetime import datetime
 import json, urllib.request
 from enviar import api, parar, AQUI, H_DESDE, H_HASTA, URL, TOKEN, variar, os
 from demora import Demora
+
+# LOG=archivo: todo lo que se ve en la ventana negra también queda en ese archivo (para revisarlo de afuera)
+if os.environ.get("LOG"):
+    class _Tee:
+        def __init__(self, a, f): self.a, self.f = a, f
+        def write(self, t):
+            try: self.a.write(t)
+            except Exception: pass
+            try: self.f.write(t); self.f.flush()
+            except Exception: pass
+        def flush(self):
+            try: self.a.flush()
+            except Exception: pass
+    _logf = open(AQUI / os.environ["LOG"], "a", encoding="utf-8")
+    sys.stdout = _Tee(sys.stdout, _logf); sys.stderr = _Tee(sys.stderr, _logf)
 # Sin horario: si lo prendés, corre. Para volver a usar HORA_DESDE/HORA_HASTA del .env poné RESP_HORARIO=1
 if os.environ.get("RESP_HORARIO", "0") != "1": H_DESDE, H_HASTA = 0, 24
 
