@@ -101,7 +101,8 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
       const RE_ELECTRO = /iphone|celulares|auricular|funda|cargador|parlante|smartwatch|repuesto|consola|notebook/i;
       const revende = /revend|revent|emprend|tienda|negocio|mi local|vendo por|vender en|showroom|feria/i.test(cli.map((m) => m.texto).join(" ") + " " + (f.perfil || ""))
         && !RE_ELECTRO.test(cli.map((m) => m.texto).join(" ") + " " + (f.producto || ""));
-      if (!afin && !revende) return;                                                                                // nunca habló de moda/accesorios: mensaje desperdiciado
+      if (!afin && !revende) return; 
+      if (!suecos && RE_ELECTRO.test(String(f.producto || "") + " " + cli.map((m) => m.texto).join(" ")) && !RE_INTERES.test(cli.map((m) => m.texto).join(" "))) return;   // venía por tecnología y nunca habló de moda                                                                               // nunca habló de moda/accesorios: mensaje desperdiciado
       if (RE_NO_AFIN.test((f.nombre || "") + " " + (f.perfil || ""))) return;                          // el nombre dice otro rubro (ej. servicio técnico)
       const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (suecos ? 8 : 0) + (cerro ? 4 : 0) + (afin ? 0 : -4) + (/carter|bols|ri[ñn]oner|accesori|bijou|regaler|moda|ropa/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
       const ultYo = [...ms].reverse().find((m) => m.yo);
