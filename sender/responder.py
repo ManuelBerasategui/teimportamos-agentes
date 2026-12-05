@@ -266,6 +266,9 @@ def mandar_envio(pg, e, fallidos):
 
 _ULT_REFRESCO = 0
 
+# Números a los que NUNCA se les manda nada automático (pedido del dueño)
+NO_TOCAR = {"5491127313568"}
+
 def abrir_chat(pg, conv):
     """Abre el chat por número. Si WhatsApp tarda o muestra un cartel, cierra el cartel y reintenta una vez (antes salteaba chats que sí existen)."""
     from playwright.sync_api import TimeoutError as PWTimeout
@@ -301,6 +304,7 @@ def mandar_seguimiento(pg, saltados):
             lista = [x for x in d.get("lista", []) if x.get("conv") not in saltados and x.get("revisado") and x.get("borrador") and not x.get("dueno")]
     except Exception as e:
         print(f"  No pude traer los seguimientos ({e})."); return False
+    lista = [x for x in lista if re.sub(r"\D", "", str(x.get("conv", ""))) not in NO_TOCAR]
     for s in lista:
         if parar() or pausado(): return False
         texto = str(s.get("borrador") or "").strip()

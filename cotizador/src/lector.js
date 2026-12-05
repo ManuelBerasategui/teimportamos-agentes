@@ -171,7 +171,8 @@ export async function rutaLector(env, req, url, ctx, iaJSON = null, h = {}) {
       const excl = new Set(String(url.searchParams.get("excluir") || "").split(",").map((x) => x.trim()).filter(Boolean));
       const camp = await listaCampana(env, iaJSON, { excluir: excl, lim }).catch((e) => (console.log("campaña", e?.message || e), null));
       // La campaña no espera al lector: la PC abre cada chat y no manda si el cliente escribió algo nuevo o si ya le escribimos
-      if (camp) return Response.json({ ok: true, lista: camp.lista, hechos_hoy: camp.enviados_hoy, objetivo: camp.meta, sin_revisar: 0, total: camp.lista.length, campana: camp.campana,
+      // Si la campaña no tiene a nadie para mandar ahora, sigue con los seguimientos personalizados normales
+      if (camp && camp.lista.length) return Response.json({ ok: true, lista: camp.lista, hechos_hoy: camp.enviados_hoy, objetivo: camp.meta, sin_revisar: 0, total: camp.lista.length, campana: camp.campana,
         ...(atrasado ? { aviso: "Lector del 805 atrasado: igual mando la campaña, revisando cada chat en WhatsApp antes de escribir." } : {}) });
     }
     if (url.searchParams.get("refrescar") === "1" && !atrasado) await revisarSeguimientos(env, iaJSON, { limite: 0, tope: lim, forzar: true });

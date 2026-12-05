@@ -30,6 +30,8 @@ const RE_CIERRE = /gracias|despu[eé]s te (aviso|digo|confirmo|escribo)|te (avis
 // Le mandamos fotos/precios (por ejemplo de suecos) y no volvió
 const RE_MANDAMOS_INFO = /usd|\$\s?\d|c\/u|precio|te paso|te mando|fotos?|cat[aá]logo|cupo/i;
 export const RE_ACTIVO = /te (lo|los|las|la) (mando|mandamos|env[ií]o|enviamos|despacho|despachamos)|te (vamos|voy) a (mandar|enviar)|te van a llegar|cuando (te )?lleguen?|apenas lleguen?|ya (te )?(lo|los|las) (mand|envi)|reservad[oa]s? (a tu nombre|para vos)|te (lo|los) guardo|pag(o|u[eé]|aste|amos|ado)\b|transfer|comprobante|se[ñn]a(r|ste|mos)?\b|alias|cbu|cvu|factura|recib(imos|í) (el|tu) pago|tu pedido|su pedido|el pedido|despach|en camino|llega(ría)? (el|la|en)|cu[aá]ndo (me )?lleg|tracking|seguimiento del env|andreani|oca\b|correo argentino|retir(o|ar|ás) (el|en)/i;
+// Números a los que NUNCA se les manda nada automático (pedido del dueño)
+export const NO_TOCAR = new Set(["5491127313568"]);
 const diaAR = (ts = Date.now()) => new Date(ts - 3 * 3600e3).toISOString().slice(0, 10);
 
 async function kv(env, k, v) {
@@ -66,7 +68,7 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
   // Pedidos de la planilla que no están entregados ni cancelados: esos clientes esperan su compra
   const conPedido = new Set(((await env.DB.prepare("SELECT conv, tel, estado FROM planilla WHERE COALESCE(ts,0) > ?").bind(ahora - 120 * 864e5).all().catch(() => ({}))).results || [])
     .filter((p) => !/entregad|cancel|anulad/i.test(String(p.estado || ""))).flatMap((p) => [String(p.conv || ""), String(p.tel || "").replace(/\D/g, "")]).filter(Boolean));
-  const pre = filas.filter((f) => !conPedido.has(String(f.conv)) && !/vendido|pagad|pedido|envio|transito/i.test(String(f.etapa || ""))) .filter((f) => /^\d{8,15}$/.test(String(f.conv)) && !ya.has(String(f.conv))
+  const pre = filas.filter((f) => !NO_TOCAR.has(String(f.conv)) && !conPedido.has(String(f.conv)) && !/vendido|pagad|pedido|envio|transito/i.test(String(f.etapa || ""))) .filter((f) => /^\d{8,15}$/.test(String(f.conv)) && !ya.has(String(f.conv))
     && !/no_cliente|proveedor|spam|vendido_hoy/i.test(String(f.etapa || ""))
     && ahora - Math.max(f.ult_yo_ts || 0, f.ult_yo ? f.ult_ts : 0) > 20 * 3600e3);
   const out = [];
