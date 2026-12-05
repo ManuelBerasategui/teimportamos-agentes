@@ -62,7 +62,7 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
   const suecHito = new Map(hitos.filter((r) => /^suecos/.test(String(r.dato))).map((r) => [String(r.conv), r.ts]));
   const filas = (await env.DB.prepare(`SELECT conv, nombre, producto, puntaje, etapa, ult_ts, ult_yo, ult_texto, ult_cliente_ts, ult_yo_ts, COALESCE(perfil,'') AS perfil FROM w_conv
     WHERE grupo=0 AND COALESCE(archivado,0)=0 AND COALESCE(prov,0)=0 AND COALESCE(ult_cliente_ts,0) > ? AND ult_ts > ?
-    ORDER BY COALESCE(puntaje,0) DESC, ult_ts DESC LIMIT 900`).bind(0, ahora - 120 * 864e5).all().catch(async () =>
+    ORDER BY COALESCE(puntaje,0) DESC, ult_ts DESC LIMIT 900`).bind(0, ahora - 180 * 864e5).all().catch(async () =>
     env.DB.prepare(`SELECT conv, nombre, producto, puntaje, etapa, ult_ts, ult_yo, ult_texto, ult_cliente_ts, ult_yo_ts, '' AS perfil FROM w_conv
     WHERE grupo=0 AND COALESCE(archivado,0)=0 AND COALESCE(ult_cliente_ts,0) > 0 AND ult_ts > ? ORDER BY COALESCE(puntaje,0) DESC, ult_ts DESC LIMIT 900`).bind(ahora - 120 * 864e5).all())).results || [];
   // Pedidos de la planilla que no están entregados ni cancelados: esos clientes esperan su compra
@@ -92,16 +92,20 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
       const iSuec = ms.findIndex((m) => m.yo && /suec/i.test(String(m.texto || "")));
       const suecos = (suecHito.has(String(f.conv)) || iSuec >= 0) && ult.yo
         && cli.some((m) => m.ts > (suecHito.get(String(f.conv)) || ms[Math.max(iSuec, 0)].ts)) && RE_MANDAMOS_INFO.test(String(ult.texto || ""));
+      // Segmento 3: le pasamos fotos/precios de algo y no volvió (hace más de 5 días)
+      const sinResp = ult.yo && RE_MANDAMOS_INFO.test(String(ult.texto || "")) && ahora - ult.ts > 5 * 864e5;
       if (!ult.yo && !cerro) return;                                                       // nos debe respuesta / charla abierta
-      if (!cerro && !suecos) return;
-      if (ult.yo && !suecos && !cerro) return;
+      if (!cerro && !suecos && !sinResp) return;
       const todo = ms.map((m) => m.texto).join(" ") + " " + (f.producto || "") + " " + (f.perfil || "");
       const afin = suecos || RE_INTERES.test(cli.map((m) => m.texto).join(" ") + " " + (f.producto || "") + " " + (f.perfil || "") + " " + (f.nombre || ""));   // lo que dijo EL CLIENTE, no lo que le ofrecimos
-      if (!afin) return;                                                                                // nunca habló de moda/accesorios: mensaje desperdiciado
+      const RE_ELECTRO = /iphone|celulares|auricular|funda|cargador|parlante|smartwatch|repuesto|consola|notebook/i;
+      const revende = /revend|revent|emprend|tienda|negocio|mi local|vendo por|vender en|showroom|feria/i.test(cli.map((m) => m.texto).join(" ") + " " + (f.perfil || ""))
+        && !RE_ELECTRO.test(cli.map((m) => m.texto).join(" ") + " " + (f.producto || ""));
+      if (!afin && !revende) return;                                                                                // nunca habló de moda/accesorios: mensaje desperdiciado
       if (RE_NO_AFIN.test((f.nombre || "") + " " + (f.perfil || ""))) return;                          // el nombre dice otro rubro (ej. servicio técnico)
-      const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (suecos ? 8 : 0) + (cerro ? 4 : 0) + (/carter|bols|ri[ñn]oner|accesori|bijou|regaler|moda|ropa/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
+      const puntos = (afin ? 8 : 0) + (f.puntaje || 0) + (suecos ? 8 : 0) + (cerro ? 4 : 0) + (afin ? 0 : -4) + (/carter|bols|ri[ñn]oner|accesori|bijou|regaler|moda|ropa/i.test(todo) ? 6 : 0) + (/^[AB]$/.test(f.perfil) ? 3 : 0) + Math.max(0, 4 - (ahora - f.ult_ts) / (10 * 864e5));
       const ultYo = [...ms].reverse().find((m) => m.yo);
-      out.push({ ...f, puntos, segmento: suecos ? "suecos" : "cerro", charla: ms.slice(-8), cli_ultimo: !ult.yo, ult_cli_txt: !ult.yo ? String(ult.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) : "", ult_yo_txt: String(ultYo?.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) });
+      out.push({ ...f, puntos, segmento: suecos ? "suecos" : cerro ? "cerro" : "sin_respuesta", charla: ms.slice(-8), cli_ultimo: !ult.yo, ult_cli_txt: !ult.yo ? String(ult.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) : "", ult_yo_txt: String(ultYo?.texto || "").replace(/\s+/g, " ").trim().slice(0, 200) });
     });
   }
   return out.sort((a, b) => b.puntos - a.puntos);
@@ -137,7 +141,7 @@ Respondé SOLO JSON: {"mensajes":[{"n":1,"mensaje":"..."}]}`, { prioridad: true 
 // Lista para la PC (misma forma que /seguimientos). Guarda la tanda del día en kv para no recalcular en cada pedido.
 export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 } = {}) {
   const c = await campanaActiva(env); if (!c) return null;
-  const hoy = diaAR(), clave = "camp_lista6:" + c.id;
+  const hoy = diaAR(), clave = "camp_lista7:" + c.id;
   let est = null; try { est = JSON.parse((await kv(env, clave)) || "null"); } catch {}
   if (!est || est.dia !== hoy) {
     const cands = (await candidatosCampana(env, c)).slice(0, Math.round(c.meta * 1.4));
@@ -164,7 +168,7 @@ export async function listaCampana(env, iaJSON, { excluir = new Set(), lim = 20 
 // Al confirmarse un envío: queda registrado (para medir qué variante respondió más) y sale de la lista
 export async function marcarCampana(env, conv) {
   const c = await campanaActiva(env); if (!c) return false;
-  const clave = "camp_lista6:" + c.id;
+  const clave = "camp_lista7:" + c.id;
   let est = null; try { est = JSON.parse((await kv(env, clave)) || "null"); } catch {}
   const it = est?.items?.find((f) => String(f.conv) === String(conv)); if (!it) return false;
   if (!est.enviados.includes(String(conv))) est.enviados.push(String(conv));
