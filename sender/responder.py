@@ -268,6 +268,7 @@ _ULT_REFRESCO = 0
 
 # Números a los que NUNCA se les manda nada automático (pedido del dueño)
 NO_TOCAR = {"5491127313568"}
+_VACIAS = [0]
 
 def abrir_chat(pg, conv):
     """Abre el chat por número. Si WhatsApp tarda o muestra un cartel, cierra el cartel y reintenta una vez (antes salteaba chats que sí existen)."""
@@ -593,6 +594,13 @@ def main():
                     if (SEGUIMIENTOS or solo_seguimientos) and not QUEDAN and seg_enviados < SEG_TOPE and mandar_seguimiento(pg, seg_saltados):
                         seg_enviados += 1
                         if not dormir(random.randint(PAUSA_MIN, PAUSA_MAX)): break
+                        continue
+                    if solo_seguimientos and seg_enviados < SEG_TOPE and _VACIAS[0] < 20:
+                        # No corta: el panel va sumando candidatos (campaña + seguimientos personalizados). Espera y vuelve a pedir.
+                        _VACIAS[0] += 1
+                        print(f"{datetime.now():%H:%M} · llevo {seg_enviados} de {SEG_TOPE}. No hay más listos ahora: pido otra tanda en 3 minutos ({_VACIAS[0]}/20).")
+                        globals()["_ULT_REFRESCO"] = 0
+                        if not dormir(180): break
                         continue
                     if solo_seguimientos: print(f"\nListo: mandé {seg_enviados} seguimientos" + (" (llegué al objetivo del día)." if seg_enviados >= SEG_TOPE else ". No quedan más listos en el panel por ahora (los que dicen 'llamalo vos' los hacés vos).")); break
                     if ESPERAN:   # hay chats esperando su demora: se queda hasta contestarlos aunque no esté en modo --seguir
