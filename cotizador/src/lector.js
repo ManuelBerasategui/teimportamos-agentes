@@ -7,6 +7,7 @@ import { rutaAutoresp } from "./autoresp.js";
 import { esCierre } from "./cierre.js";
 import { perfilEstricto, pareceProveedor } from "./clasificar.js";
 import { esquemaAlDia, marcarEsquema } from "./esquema.js";
+import { reenviarKlosery, latidoKlosery, cronKlosery } from "./klosery.js";
 // ============================================================================
 // LECTOR 805 — análisis de solo lectura del WhatsApp Business +54 9 341 805-1515
 // ----------------------------------------------------------------------------
@@ -145,13 +146,14 @@ export async function rutaLector(env, req, url, ctx, iaJSON = null, h = {}) {
     const b = await req.json().catch(() => ({}));
     await kvPut(env, "lector_qr", JSON.stringify({ qr: String(b.qr || "").slice(0, 2000), estado: String(b.estado || ""), ts: Date.now() }));
     // Recién vinculado: el lector anda. Se pisa el "logged_out" viejo y cuenta como señal de vida (si no, el cartel rojo seguía hasta el primer mensaje)
-    if (b.estado === "paired") { const ahora = Date.now(); await kvPut(env, "lector_estado", JSON.stringify({ evento: "paired", cuando: ahora })); await kvPut(env, "lector_ultimo", ahora); }
+    if (b.estado === "paired") { const ahora = Date.now(); await kvPut(env, "lector_estado", JSON.stringify({ evento: "paired", cuando: ahora })); await kvPut(env, "lector_ultimo", ahora); ctx?.waitUntil(latidoKlosery(env).catch(() => {})); }
     return Response.json({ ok: true });
   }
   if (p === "/whatsapp-web-management/sessions/events") {
     const ev = await req.json().catch(() => ({}));
     await kvPut(env, "lector_estado", JSON.stringify({ evento: ev.event, numero: ev.address, cuando: Date.now() }));
     if (ev.event === "logged_out") ctx?.waitUntil(telegram(env, "⚠️ El WhatsApp 805 se desvinculó del lector. Hay que volver a vincularlo."));
+    ctx?.waitUntil(latidoKlosery(env).catch(() => {}));   // Klosery se entera al instante si se desvinculó o se volvió a vincular
     return Response.json({ ok: true });
   }
   if (p === "/whatsapp-web-webhook") {
@@ -159,6 +161,7 @@ export async function rutaLector(env, req, url, ctx, iaJSON = null, h = {}) {
     if (!lote) return new Response("json inválido", { status: 400 });
     const n = await guardarLote(env, lote);
     if (!lote.history && n.clienteNuevo) ctx?.waitUntil(alertasRapidas(env).catch(() => {}));
+    if (n.kl.length) { const k = reenviarKlosery(env, n.kl).catch((e) => console.log("klosery", e?.stack || e)); if (ctx) ctx.waitUntil(k); else await k; }
     return Response.json({ ok: true, guardados: n.mensajes });
   }
   if (p.startsWith("/enviar/") && p !== "/enviar/lista" && !p.startsWith("/enviar/seg-externos") && p !== "/enviar/seg-registrar" && p !== "/enviar/prospectos" && p !== "/enviar/prospecto-respuesta" && p !== "/enviar/prospectos-sync" && p !== "/enviar/pautas-seg" && p !== "/enviar/hecho" && p !== "/enviar/no" && p !== "/enviar/campana-resultado" && p !== "/enviar/buscar" && p !== "/enviar/clasificar-comentarios") { const r = await rutaAutoresp(env, req, p, url, iaJSON, h); if (r) return r; }
@@ -273,6 +276,7 @@ async function guardarLote(env, lote) {
   const ops = [];
   let mensajes = 0, clienteNuevo = false;
   const convs = new Map();
+  const kl = [];   // chats individuales: por si son pedidos de Klosery (klosery.js decide cuáles salen)
   for (const m of lote.messages || []) {
     const texto = textoDe(m.content);
     if (texto === null) continue;
@@ -286,6 +290,7 @@ async function guardarLote(env, lote) {
     ops.push(env.DB.prepare("INSERT OR IGNORE INTO w_msg (id,conv,grupo,yo,autor,autor_nombre,tipo,texto,ts,hist) VALUES (?,?,?,?,?,?,?,?,?,?)")
       .bind(m.external_id, conv, grupo, yo, m.sender_address || null, m.sender_name || null, tipo, String(texto).slice(0, 4000), ts, hist));
     mensajes++;
+    if (!grupo && m.external_id) kl.push({ id: m.external_id, conv, yo, nombre: m.sender_name || null, texto: String(texto).slice(0, 4000), ts });
     const c = convs.get(conv) || { conv, grupo, nombre: null, primer: ts, ult: 0, ultYo: 0, ultCli: 0, ultYoTs: 0, botTs: 0, texto: "", n: 0 };
     if (!grupo && !yo && m.sender_name && !/^te importamos/i.test(m.sender_name)) c.nombre = m.sender_name;
     if (m.conversation_name && (grupo || !/^te importamos/i.test(m.conversation_name))) c.nombre = m.conversation_name;
@@ -324,7 +329,7 @@ async function guardarLote(env, lote) {
   // D1 acepta lotes grandes, pero se parte por las dudas (historial inicial)
   for (let i = 0; i < ops.length; i += 80) await env.DB.batch(ops.slice(i, i + 80));
   await kvPut(env, "lector_ultimo", Date.now());   // señal de vida: el lector mandó algo (aunque sean solo reacciones, que no se guardan)
-  return { mensajes, clienteNuevo };
+  return { mensajes, clienteNuevo, kl };
 }
 
 // ---------------------------------------------------------------------------
@@ -769,6 +774,7 @@ export async function cronLector(env, iaJSON, scheduledTime) {
   }
   const t = new Date(scheduledTime);
   const m = t.getUTCMinutes(), hAR = (t.getUTCHours() + 21) % 24;
+  await cronKlosery(env, +t).catch((e) => console.log("klosery cron", e?.stack || e));   // pedidos de Klosery: latido, estados y reintentos
   if (m % 15 === 7) await analizarChats(env, iaJSON).catch((e) => console.log("lector analizar", e?.stack || e));
   // Pendientes viejos: si ya le escribimos después de crearse (y lo último es nuestro), o pasaron 4 días sin que el cliente escriba, se cierran solos (van a seguimientos)
   if (m % 15 === 9) await env.DB.prepare("UPDATE tareas SET estado='resuelta' WHERE estado='abierta' AND ref LIKE 'w805:%' AND EXISTS (SELECT 1 FROM w_conv c WHERE c.conv=tareas.tel AND ((c.ult_yo=1 AND COALESCE(c.ult_yo_ts,0)>tareas.ts) OR (tareas.ts<? AND COALESCE(c.ult_cliente_ts,0)<tareas.ts)))").bind(Date.now() - 4 * 86400e3).run().catch((e) => console.log("lector pend cierre", e?.stack || e));
