@@ -68,7 +68,7 @@ export async function candidatosCampana(env, c = CAMPANA, { max = 180 } = {}) {
   // Pedidos de la planilla que no están entregados ni cancelados: esos clientes esperan su compra
   const conPedido = new Set(((await env.DB.prepare("SELECT conv, tel, estado FROM planilla WHERE COALESCE(ts,0) > ?").bind(ahora - 120 * 864e5).all().catch(() => ({}))).results || [])
     .filter((p) => !/entregad|cancel|anulad/i.test(String(p.estado || ""))).flatMap((p) => [String(p.conv || ""), String(p.tel || "").replace(/\D/g, "")]).filter(Boolean));
-  const pre = filas.filter((f) => !NO_TOCAR.has(String(f.conv)) && !/berasategui|mam[aá]\b|pap[aá]\b|abu|t[ií]a\b|t[ií]o\b|hermano|hermana|primo|prima/i.test(String(f.nombre || "")) && !conPedido.has(String(f.conv)) && !/vendido|pagad|pedido|envio|transito/i.test(String(f.etapa || ""))) .filter((f) => /^\d{8,15}$/.test(String(f.conv)) && !ya.has(String(f.conv))
+  const pre = filas.filter((f) => !NO_TOCAR.has(String(f.conv)) && !/berasategui|mam[aá]\b|pap[aá]\b|abu|t[ií]a\b|t[ií]o\b|hermano|hermana|primo|prima/i.test(String(f.nombre || "")) && !conPedido.has(String(f.conv)) && !/vendido|pagad|pedido|envio|transito/i.test(String(f.etapa || ""))) .filter((f) => /^549\d{8,12}$/.test(String(f.conv)) && !ya.has(String(f.conv))
     && !/no_cliente|proveedor|spam|vendido_hoy/i.test(String(f.etapa || ""))
     && ahora - Math.max(f.ult_yo_ts || 0, f.ult_yo ? f.ult_ts : 0) > 20 * 3600e3);
   const out = [];
