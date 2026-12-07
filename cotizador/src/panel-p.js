@@ -60,7 +60,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 15px;border-radius:10px;display:none;z-index:30;font-weight:600}
 @media (max-width:560px){.viejo{display:none}nav button{padding:6px 9px;font-size:13px}}
 .lector-caido{background:#c92a2a;color:#fff;padding:14px 18px;font-size:15px;line-height:1.45;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:25;box-shadow:0 2px 10px rgba(0,0,0,.25)}
-.lector-caido[hidden]{display:none}.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
+.lector-caido[hidden]{display:none}
+#v-med h2,#v-ideas h2{margin:34px 0 6px}#v-med h3{margin:22px 0 10px;font-size:17px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+#v-med>p,#v-ideas>p{margin:0 0 12px;max-width:70ch}
+#v-med .eq{gap:12px;margin-bottom:12px}#v-med .eq .card{padding:14px 16px;display:flex;flex-direction:column;gap:6px}#v-med .eq .card b{font-size:30px;font-variant-numeric:tabular-nums}
+#v-med .eq .card .tel{font-size:14px}#v-med .cita{border-left:3px solid var(--li);padding-left:8px;font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#v-med .tw{margin-bottom:14px}#v-med td{font-variant-numeric:tabular-nums;vertical-align:top}#v-med th.txt,#v-med td.txt{text-align:left;white-space:normal;min-width:180px}#v-med td .tel{font-size:14px;white-space:nowrap}#v-med td a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
+#v-med>.card,#v-med #medGru>.card,#v-ideas .card{margin-bottom:10px;line-height:1.55}#v-ideas .vir{gap:12px}#v-ideas .vir .card{margin:0}#v-ideas .top{margin-bottom:4px}.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
 <nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
@@ -663,17 +669,17 @@ $("#mesaHip").addEventListener("click", function (e) { var b = e.target.closest(
 revisarLector(); setInterval(function () { if (!document.hidden) revisarLector(); }, 120000);
 // ---- Medidores
 var MED_D = 7;
-function dur(m) { return m == null ? "—" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : (m / 1440).toFixed(1).replace(".", ",") + " días"; }
-function tablaM(cab, filas) { return '<div class="tw"><table><tr>' + cab.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr>" + filas.map(function (f) { return "<tr>" + f.map(function (c) { return "<td>" + (c == null ? "—" : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
+function dur(m) { return m == null ? "—" : m < 1 ? "< 1 min" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : (m / 1440).toFixed(1).replace(".", ",") + " días"; }
+function tablaM(cab, filas, txt) { var cl = function (i) { return (txt || [0]).indexOf(i) >= 0 ? ' class="txt"' : ""; }; return '<div class="tw"><table><tr>' + cab.map(function (c, i) { return "<th" + cl(i) + ">" + c + "</th>"; }).join("") + "</tr>" + filas.map(function (f) { return "<tr>" + f.map(function (c, i) { return "<td" + cl(i) + ">" + (c == null ? "—" : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
 function quien(x, red) { return red === "ig" ? "@" + esc(x.nombre || "sin usuario") : '<span class="tel" data-tel="' + esc(x.conv) + '">' + telFmt(x.conv) + "</span> " + esc(x.nombre || ""); }
 function tarjeta(t, v, abajo) { return '<div class="card"><div class="kp">' + t + "</div><b>" + v + "</b>" + (abajo ? '<div class="mu">' + abajo + "</div>" : "") + "</div>"; }
 function bloqueResp(titulo, d, red) {
   if (!d.mensajes) return '<h2>' + titulo + '</h2><div class="card mu">Sin mensajes en el período.' + (d.error ? " Error de Instagram: " + esc(d.error) : "") + "</div>";
-  var caso = function (t, x) { return x ? tarjeta(t, dur(x.min), quien(x, red) + "<br>“" + esc(x.texto) + "” · " + fechaHoraM(x.ts)) : ""; };
+  var caso = function (t, x) { return x ? tarjeta(t, dur(x.min), '<div>' + quien(x, red) + '</div><div class="cita">“' + esc(x.texto) + "”</div><div>" + fechaHoraM(x.ts) + "</div>") : ""; };
   return "<h3>" + titulo + (red === "ig" && d.desde ? ' <span class="mu">(historial desde ' + fechaHoraM(d.desde) + ")</span>" : "") + '</h3><div class="eq">' +
     tarjeta("Promedio", dur(d.promedio), "en horario de 9 a 23: " + dur(d.promedioHorario) + "<br>mediana: " + dur(d.mediana) + " · " + d.respondidas + " respuestas") +
     caso("La más rápida", d.rapida) + caso("La más lenta", d.lenta) + tarjeta("Esperando ahora", d.esperando, d.sinRespuesta + " quedaron sin respuesta (+72 h)") + "</div>" +
-    (d.pendientes.length ? tablaM(["Esperando", "Qué preguntó", "Hace"], d.pendientes.map(function (x) { return [quien(x, red), esc(x.texto), dur(x.min)]; })) : "");
+    (d.pendientes.length ? tablaM(["Esperando", "Qué preguntó", "Hace"], d.pendientes.map(function (x) { return [quien(x, red), esc(x.texto), dur(x.min)]; }), [0, 1]) : "");
 }
 function cargarResp() { api("med/respuestas?d=" + MED_D).then(function (d) { $("#medResp").className = ""; $("#medResp").innerHTML = bloqueResp("WhatsApp", d.whatsapp, "wa") + bloqueResp("DMs de Instagram", d.instagram, "ig") + '<h3>DMs de TikTok</h3><div class="card mu">Sin datos: TikTok no permite leer los mensajes privados desde afuera, así que no se puede medir.</div>'; }).catch(function () { $("#medResp").textContent = "No pude leer los tiempos."; }); }
 function cargarGru() { api("med/grupos?d=" + MED_D).then(function (d) {
