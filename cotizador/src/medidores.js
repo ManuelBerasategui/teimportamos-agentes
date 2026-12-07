@@ -11,15 +11,15 @@ const kvGet = async (env, k) => (await env.DB.prepare("SELECT v FROM kv WHERE k=
 const corto = (t, n = 90) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
 
 export const MEDIDA = { maxHoras: 72, horario: [9, 23] };
-const RE_BOT = /^¡?bienvenid[oa]!*[\s\S]{0,80}?te voy a derivar con alguien|^te voy a derivar con alguien del equipo|ya le avis[eé] a (nuestro|el) equipo[\s\S]{0,120}se pondr[aá]n? en contacto/i;
+const RE_BOT = /^¡?bienvenid[oa]!*[\s\S]{0,80}?(te voy a derivar con alguien|gracias por escribir)|^te voy a derivar con alguien del equipo|ya le avis[eé] a (nuestro|el) equipo[\s\S]{0,120}se pondr[aá]n? en contacto/i;
 
 // ---------- ¿Este mensaje del cliente espera respuesta? ----------
-const RE_POSTERGA = /(vemos|veo|miro|pienso|consulto|charlo|reviso|analizo).{0,30}\b(te|les) (digo|aviso|confirmo|escribo|hablo)|\b(te|les) (digo|aviso|confirmo|escribo) (despu[eé]s|luego|ma[ñn]ana|m[aá]s tarde|cualquier cosa)|(ya )?(te|les) aviso|d[eé]jame (pensar|ver)|lo (pienso|analizo|consulto)|por ahora no|no,? gracias|cualquier cosa (te|les) (aviso|escribo|digo)/i;
+const RE_POSTERGA = /(vemos|veo|miro|pienso|consulto|charlo|reviso|analizo).{0,30}\b(te|les) (digo|aviso|confirmo|escribo|hablo)|\b(te|les) (digo|aviso|confirmo|escribo) (despu[eé]s|luego|ma[ñn]ana|m[aá]s tarde|cualquier cosa)|(ya )?(te|les) aviso|d[eé]jame (pensar|ver)|lo (pienso|analizo|consulto)|por ahora no|no,? gracias|^\s*(yo )?paso\b(?! (a |por |el |la |mi |los |las ))|\bpaso (por ahora|momentane|esta vez)|momentaneamente no|por el momento (no|paso)|cualquier cosa (te|les) (aviso|escribo|digo)/i;
 const RE_PEDIDO = /m[aá]nda(me|nos|la|lo|las|los)\b|\bmanda\b|p[aá]sa(me|nos|la|lo|las|los)\b|\bquiero\b|\bqueremos\b|\bquer[ií]a\b|necesito|me interesa|cu[aá]nto|\bprecios?\b|cotiz|\bten[eé]s\b|\btienen\b|\bpod[eé]s\b|\bpueden\b|\binfo\b|informaci[oó]n|c[oó]mo (es|hago|funciona|se)|cu[aá]ndo|d[oó]nde|https?:\/\/|^\((image|audio|video|document|ptt|archivo)\)/i;
 const RE_SI = /^\s*(s[ií]+|si ?si+|dale|ok(ey|a)?|bueno|de una|obvio|claro|por favor|porfa|va)\b/i;
 // true = se mide · false = no se mide · null = dudoso (lo decide la IA; mientras tanto se mide)
 export function pideRespuesta(texto, nuestroAnterior = "") {
-  const t = String(texto || "").trim();
+  const t = String(texto || "").trim().replace(/moment[aá]neamente/gi, "momentaneamente");
   if (!t || /^\(sticker\)/i.test(t)) return false;
   if (/[?¿]/.test(t)) return true;
   if (RE_POSTERGA.test(t)) return false;
@@ -114,7 +114,7 @@ Respondé SOLO JSON: {"r":[{"n":1,"espera":true}]}`).catch(() => null);
 
 // ---------- Mensajes a los grupos ----------
 const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo".split(" "));
+const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos fotos foto pedir lista listas modelos modelo color colores pasar saber tenes tienes necesito necesitaba antes catalogo estaba buscar cuantas cuantos cuanto hacer primero puedo tengo vender venden venta revender local estoy queria importar mensaje nada como estan chicos algo otro otra tambien pensar interesa grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo".split(" "));
 const claves = (t) => new Set(norm(t).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMUNES.has(w)));
 const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
 

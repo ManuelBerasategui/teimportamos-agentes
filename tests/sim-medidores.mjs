@@ -11,8 +11,8 @@ const M = await import("../cotizador/src/medidores.js");
 const L = await import("../cotizador/src/lector.js");
 
 // ---------- Qué se mide ----------
-for (const t of ["gracias", "dale, vemos y te digo", "ok perfecto", "👍", "Lo pienso y te aviso", "(sticker)"]) chk("no se mide: " + t, M.pideRespuesta(t) === false);
-for (const t of ["cuanto sale?", "sisi mandame", "una consulta sobre precios", "quiero 50 unidades", "(audio)", "Mandame las fotos, gracias"]) chk("se mide: " + t, M.pideRespuesta(t) === true);
+for (const t of ["gracias", "dale, vemos y te digo", "ok perfecto", "👍", "Lo pienso y te aviso", "(sticker)", "paso momentaneamente", "Paso momentáneamente, gracias", "yo paso"]) chk("no se mide: " + t, M.pideRespuesta(t) === false);
+for (const t of ["paso a buscarlo mañana, a que hora?", "te paso mi direccion y quiero 20", "cuanto sale?", "sisi mandame", "una consulta sobre precios", "quiero 50 unidades", "(audio)", "Mandame las fotos, gracias"]) chk("se mide: " + t, M.pideRespuesta(t) === true);
 chk("'dale' contestando nuestra pregunta se mide", M.pideRespuesta("dale", "¿Te paso las fotos?") === true);
 
 const { db, env } = base();
@@ -21,7 +21,8 @@ const ahora = Date.parse("2026-12-07T18:00:00Z"), H = 3600e3;
 let i = 0;
 const msg = (conv, yo, texto, ts, grupo = 0, re = null) => db.prepare("INSERT INTO w_msg (id,conv,grupo,yo,texto,ts,hist,tipo,re) VALUES (?,?,?,?,?,?,0,'text',?)").run(`wmw.1.${conv}.x.S${++i}`, conv, grupo, yo, texto, ts, re) && "S" + i;
 msg("111", 0, "cuanto sale la malla?", ahora - 5 * H);
-msg("111", 1, "Te voy a derivar con alguien del equipo", ahora - 5 * H + 1000);   // bot: no cuenta
+msg("111", 1, "Te voy a derivar con alguien del equipo", ahora - 5 * H + 1000);
+msg("111", 1, "Bienvenido!! Gracias por escribir 🙌 ¿qué estás buscando?", ahora - 5 * H + 2000);   // bot: no cuenta
 msg("111", 1, "sale 10", ahora - 5 * H + 10 * 60e3);
 msg("111", 0, "gracias", ahora - 4 * H);
 msg("222", 0, "gracias", ahora - 4 * H);
@@ -46,7 +47,7 @@ msg("g2@g.us", 1, "Abrimos cupo de mallas deportivas", ahora - 20 * H + 1000, 1)
 msg("g1@g.us", 1, "Llegaron auriculares inalambricos", ahora - 19 * H, 1);
 msg("555", 0, "precio por 20?", ahora - 18 * H, 0, s1);
 msg("666", 0, "hola, por las mallas", ahora - 17 * H);
-msg("777", 0, "hola buenas", ahora - 17 * H);
+msg("777", 0, "hola, tenes fotos de como serian?", ahora - 17 * H);
 const g = await M.grupos(env, 7, ahora);
 chk("2 mensajes distintos en 3 envíos", g.enviados === 2 && g.envios === 3 && g.porGrupo[0].n === 2);
 const mallas = g.mensajes.find((m) => /mallas/.test(m.texto));
