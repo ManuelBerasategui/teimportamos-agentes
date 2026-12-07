@@ -131,7 +131,9 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 </section>
 <section id="v-ideas" hidden>
  <div class="card"><div class="top"><b>Ideas virales</b><button class="b p" id="ideasYa" style="margin-left:auto">Buscar ahora</button></div><div class="mu">Se buscan solas cada 5 días en Instagram y TikTok (videos de hasta 30 días). "Viral confirmado" = 5 veces o más la mediana de los últimos videos de esa cuenta. Vistas no son ventas: se mide con comentarios "CUPO" y entradas al grupo.</div><div class="mu" id="ideasEst"></div></div>
- <div id="ideasLista"></div>
+ <div class="top"><b>Semana</b><select id="ideasSem" style="width:auto"></select></div>
+ <div id="ideasRefs"></div>
+ <h2>Encontradas solas</h2><div id="ideasLista"></div>
 </section>
 <section id="v-mesa">
  <div class="est" id="mesaEst"></div>
@@ -694,7 +696,19 @@ function cargarRen() { api("med/rendimiento?d=" + (MED_D < 7 ? 7 : MED_D)).then(
 function cargarMed() { cargarResp(); cargarPub(); cargarGru(); cargarRen(); }
 $("#medPer").addEventListener("click", function (e) { var b = e.target.closest("[data-d]"); if (!b) return; MED_D = +b.dataset.d; [].forEach.call($("#medPer").children, function (x) { x.classList.toggle("on", x === b); }); cargarResp(); cargarGru(); cargarRen(); });
 // ---- Ideas virales
+var IDEAS_SEM = "";
+function diaCorto(s, mas) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + mas); return d.getUTCDate() + "/" + (d.getUTCMonth() + 1); }
+function pintarRefs(d) {
+  var g = "";
+  $("#ideasSem").innerHTML = d.semanas.map(function (s) { return '<option value="' + s + '"' + (s === d.semana ? " selected" : "") + ">Del " + diaCorto(s, 0) + " al " + diaCorto(s, 6) + "</option>"; }).join("");
+  $("#ideasRefs").innerHTML = d.refs.map(function (v) { var h = v.grupo !== g ? "<h2>" + esc(g = v.grupo) + "</h2>" : "";
+    return h + '<div class="card"><div class="top"><span class="tag">' + v.n + "</span><b>" + esc(v.titulo) + '</b></div><div style="margin:6px 0"><a class="b p" href="' + esc(v.link) + '" target="_blank" rel="noopener">▶ Ver referencia</a> <span class="mu">' + esc(v.ref) + "</span></div>" +
+      (v.prueba ? '<div class="mu">Prueba: ' + esc(v.prueba) + "</div>" : "") + '<div class="nota"><b>Para nosotros:</b> ' + esc(v.copiar) + "</div>" + (v.extra ? '<div class="mu">' + esc(v.extra) + "</div>" : "") + "</div>"; }).join("") +
+    (d.notas ? '<div class="card"><b>Antes de usar los guiones</b><div class="cons">' + esc(d.notas) + "</div></div>" : "");
+}
+$("#ideasSem").onchange = function () { IDEAS_SEM = this.value; cargarIdeas(); };
 function pintarIdeas(d) {
+  pintarRefs(d);
   var u = d.ultimo || {};
   $("#ideasEst").innerHTML = d.corriendo ? "Buscando ahora… (tarda unos minutos)" : d.pedido ? "Pedido anotado: arranca en un par de minutos." : u.ts ? (u.error ? "Última búsqueda: " + esc(u.error) : "Última búsqueda " + fechaHoraM(u.ts) + ": " + (u.leidos || 0) + " videos mirados, " + (u.guardados || 0) + " ideas, USD " + (u.costo || 0).toFixed(2)) + ((u.fallas || []).length ? "<br>Fallas: " + esc(u.fallas.join(" · ")) : "") : "Todavía no corrió.";
   $("#ideasLista").innerHTML = '<div class="vir">' + d.lista.map(function (v) { return '<div class="card"><div class="top"><span class="tag">' + (v.red === "tiktok" ? "TikTok" : "Instagram") + '</span><span class="tag">' + (v.confirmado ? "Viral confirmado" : "Candidato") + '</span><span class="mu">#' + esc(v.tema) + " · " + fechaHoraM(v.ts) + "</span></div>" +
@@ -702,7 +716,7 @@ function pintarIdeas(d) {
     "<div><b>" + plata(v.vistas) + "</b> vistas" + (v.veces ? " · " + String(v.veces).replace(".", ",") + "× su mediana" : " · mediana sin confirmar") + (v.compartidos ? " · " + plata(v.compartidos) + " compartidos" : "") + (v.guardados ? " · " + plata(v.guardados) + " guardados" : "") + (v.claude ? " · dice Claude" : "") + "</div>" +
     '<div class="mu">' + esc((v.texto || "").slice(0, 160)) + "</div>" + '<div class="nota"><b>Para nosotros:</b> ' + (v.angulo ? esc(v.angulo) : "el ángulo se está escribiendo.") + "</div></div>"; }).join("") + "</div>";
 }
-function cargarIdeas() { api("med/ideas").then(pintarIdeas).catch(function () { $("#ideasEst").textContent = "No pude leer las ideas."; }); }
+function cargarIdeas() { api("med/ideas" + (IDEAS_SEM ? "?s=" + IDEAS_SEM : "")).then(pintarIdeas).catch(function () { $("#ideasEst").textContent = "No pude leer las ideas."; }); }
 $("#ideasYa").onclick = function () { if (!confirm("Una búsqueda gasta unos USD 0,45 de los 5 del mes. ¿La lanzo?")) return; api("med/ideas", { accion: "buscar" }).then(pintarIdeas); };
 var INI = (location.hash || "").slice(1); if (INI === "ag") INI = "mesa";
 ver(document.getElementById("v-" + INI) ? INI : "" || "mesa");

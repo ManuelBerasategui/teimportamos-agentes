@@ -187,10 +187,26 @@ export async function rendimiento(env, dias = 30, ahora = Date.now()) {
 }
 
 // ---------- Ideas virales (las junta el worker buscador cada 5 días, ver buscador/src/ideas.js) ----------
-export async function ideas(env) {
+// Semana de domingo a sábado: se identifica por la fecha del domingo
+export const semanaDe = (ts) => { const d = new Date(ts - AR); return new Date(d.getTime() - d.getUTCDay() * DIA).toISOString().slice(0, 10); };
+const ESQUEMA_REFS = "CREATE TABLE IF NOT EXISTS ideas_refs (semana TEXT, n INTEGER, grupo TEXT, titulo TEXT, ref TEXT, link TEXT, prueba TEXT, copiar TEXT, extra TEXT, PRIMARY KEY (semana, n))";
+// Ideas buscadas a mano: se cargan desde el panel y quedan en la base (no en el código)
+export async function cargarRefs(env, b) {
+  const semana = semanaDe(Date.parse(String(b?.semana || "") + "T12:00:00Z") || Date.now()), s = (v, n = 600) => String(v || "").slice(0, n);
+  await env.DB.prepare(ESQUEMA_REFS).run();
+  const ops = (Array.isArray(b?.ideas) ? b.ideas : []).slice(0, 60).filter((x) => x.titulo && /^https:\/\//.test(x.link || ""))
+    .map((x) => env.DB.prepare("INSERT OR REPLACE INTO ideas_refs (semana,n,grupo,titulo,ref,link,prueba,copiar,extra) VALUES (?,?,?,?,?,?,?,?,?)").bind(semana, +x.n || 0, s(x.grupo, 80), s(x.titulo, 200), s(x.ref, 80), s(x.link, 300), s(x.prueba), s(x.copiar), s(x.extra)));
+  if (ops.length) await env.DB.batch(ops);
+  if (b?.notas) await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind("ideas_notas:" + semana, s(b.notas, 4000)).run();
+  return ops.length;
+}
+export async function ideas(env, semana) {
   const lista = await todas(env, "SELECT * FROM ideas_virales ORDER BY tanda DESC, confirmado DESC, puntaje DESC LIMIT 60").catch(() => []);
   const json = async (k) => { try { return JSON.parse((await kvGet(env, k)) || "null"); } catch { return null; } };
-  return { lista, ultimo: await json("ideas_ultimo"), corriendo: !!(await kvGet(env, "ideas_run")), pedido: !!(await kvGet(env, "ideas_forzar")) };
+  const refs = await todas(env, "SELECT * FROM ideas_refs ORDER BY semana DESC, n").catch(() => []);
+  const semanas = [...new Set([semanaDe(Date.now()), ...refs.map((x) => x.semana), ...lista.map((x) => semanaDe(x.tanda))])].sort().reverse();
+  const s = semanas.includes(semana) ? semana : semanaDe(Date.now());
+  return { semana: s, semanas, refs: refs.filter((x) => x.semana === s), notas: (await kvGet(env, "ideas_notas:" + s)) || "", lista: lista.filter((x) => semanaDe(x.tanda) === s), ultimo: await json("ideas_ultimo"), corriendo: !!(await kvGet(env, "ideas_run")), pedido: !!(await kvGet(env, "ideas_forzar")) };
 }
 
 export async function apiMedidores(env, que, url, body) {
@@ -201,7 +217,8 @@ export async function apiMedidores(env, que, url, body) {
   if (que === "rendimiento") return rendimiento(env, Math.max(d, 7));
   if (que === "ideas") {
     if (body?.accion === "buscar") await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES ('ideas_forzar',?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(String(Date.now())).run();
-    return ideas(env);
+    if (body?.accion === "cargar") await cargarRefs(env, body);
+    return ideas(env, url.searchParams.get("s"));
   }
   return { error: "medidor desconocido" };
 }

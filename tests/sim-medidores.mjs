@@ -109,6 +109,10 @@ const n1 = lanzados.length;
 await I.vueltaIdeas(t.env, { ...op, gastoMes: async () => 4.4 });
 chk("sin presupuesto no lanza", lanzados.length === n1);
 
+await M.apiMedidores(vacio.env, "ideas", new URL("https://x/"), { accion: "cargar", semana: "2026-12-07", notas: "avión", ideas: [{ n: 1, titulo: "Idea", link: "https://x/v" }, { n: 2, titulo: "sin link" }] });
+const sem = await M.ideas(vacio.env, "2026-12-06");
+chk("referencias por semana de domingo a sábado", sem.semana === "2026-12-06" && sem.refs.length === 1 && sem.notas === "avión" && (await M.ideas(vacio.env, "2020-01-01")).semanas.includes("2026-12-06"));
+
 // ---------- La pantalla ----------
 const { PANEL_P } = await import("../cotizador/src/panel-p.js");
 let js = true; try { for (const m of PANEL_P.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]); } catch (e) { js = e.message; }
