@@ -1,0 +1,207 @@
+// ============================================================================
+// MEDIDORES DEL PANEL — tiempo de respuesta (WhatsApp y DMs de Instagram), mensajes a los grupos,
+// historias y videos por día, y rendimiento del contenido. Solo lee: no manda nada.
+// ============================================================================
+import { esCierre } from "./cierre.js";
+
+const AR = 3 * 3600e3, DIA = 86400e3, HORA = 3600e3;
+const diaAR = (ts) => new Date(ts - AR).toISOString().slice(0, 10);
+const todas = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()).results || [];
+const kvGet = async (env, k) => (await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(k).first().catch(() => null))?.v ?? null;
+const corto = (t, n = 90) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+
+export const MEDIDA = { maxHoras: 72, horario: [9, 23] };
+const RE_BOT = /^¡?bienvenid[oa]!*[\s\S]{0,80}?te voy a derivar con alguien|^te voy a derivar con alguien del equipo|ya le avis[eé] a (nuestro|el) equipo[\s\S]{0,120}se pondr[aá]n? en contacto/i;
+
+// ---------- ¿Este mensaje del cliente espera respuesta? ----------
+const RE_POSTERGA = /(vemos|veo|miro|pienso|consulto|charlo|reviso|analizo).{0,30}\b(te|les) (digo|aviso|confirmo|escribo|hablo)|\b(te|les) (digo|aviso|confirmo|escribo) (despu[eé]s|luego|ma[ñn]ana|m[aá]s tarde|cualquier cosa)|(ya )?(te|les) aviso|d[eé]jame (pensar|ver)|lo (pienso|analizo|consulto)|por ahora no|no,? gracias|cualquier cosa (te|les) (aviso|escribo|digo)/i;
+const RE_PEDIDO = /m[aá]nda(me|nos|la|lo|las|los)\b|\bmanda\b|p[aá]sa(me|nos|la|lo|las|los)\b|\bquiero\b|\bqueremos\b|\bquer[ií]a\b|necesito|me interesa|cu[aá]nto|\bprecios?\b|cotiz|\bten[eé]s\b|\btienen\b|\bpod[eé]s\b|\bpueden\b|\binfo\b|informaci[oó]n|c[oó]mo (es|hago|funciona|se)|cu[aá]ndo|d[oó]nde|https?:\/\/|^\((image|audio|video|document|ptt|archivo)\)/i;
+const RE_SI = /^\s*(s[ií]+|si ?si+|dale|ok(ey|a)?|bueno|de una|obvio|claro|por favor|porfa|va)\b/i;
+// true = se mide · false = no se mide · null = dudoso (lo decide la IA; mientras tanto se mide)
+export function pideRespuesta(texto, nuestroAnterior = "") {
+  const t = String(texto || "").trim();
+  if (!t || /^\(sticker\)/i.test(t)) return false;
+  if (/[?¿]/.test(t)) return true;
+  if (RE_POSTERGA.test(t)) return false;
+  if (RE_PEDIDO.test(t)) return true;
+  if (/\?\s*\S{0,3}$/.test(String(nuestroAnterior).trim()) && RE_SI.test(t)) return true;   // contesta que sí a una pregunta nuestra
+  if (esCierre(t)) return false;
+  return null;
+}
+
+// Minutos entre dos momentos contando solo el horario de atención (9 a 23 h AR)
+export function minutosEnHorario(desde, hasta) {
+  let total = 0;
+  for (let d = Date.parse(diaAR(desde) + "T00:00:00Z") + AR; d < hasta; d += DIA)
+    total += Math.max(0, Math.min(hasta, d + MEDIDA.horario[1] * HORA) - Math.max(desde, d + MEDIDA.horario[0] * HORA));
+  return total / 60000;
+}
+
+// msgs ordenados por conv y ts: { id, conv, yo, texto, ts, nombre }. Un turno = desde el primer mensaje que pide respuesta hasta nuestra primera contestación.
+export function turnos(msgs, veredictos = new Map(), ahora = Date.now()) {
+  const out = [], dudosos = [];
+  let conv = null, pend = null, nuestro = "";
+  const cerrar = () => { if (pend) out.push({ ...pend, resp_ts: null, min: null, vencido: ahora - pend.ts > MEDIDA.maxHoras * HORA }); pend = null; };
+  for (const m of msgs) {
+    if (m.conv !== conv) { cerrar(); conv = m.conv; nuestro = ""; }
+    if (m.yo) {
+      if (RE_BOT.test(String(m.texto || "").trim())) continue;
+      if (pend) {
+        const min = (m.ts - pend.ts) / 60000, vencido = min > MEDIDA.maxHoras * 60;
+        out.push({ ...pend, resp_ts: m.ts, min: vencido ? null : min, minHorario: vencido ? null : minutosEnHorario(pend.ts, m.ts), vencido });
+        pend = null;
+      }
+      nuestro = m.texto;
+      continue;
+    }
+    let v = pideRespuesta(m.texto, nuestro);
+    if (v === null) { if (veredictos.has(m.id)) v = veredictos.get(m.id); else { dudosos.push({ id: m.id, texto: corto(m.texto, 200), antes: corto(nuestro, 150), ts: m.ts }); v = true; } }
+    if (v && !pend) pend = { conv: m.conv, nombre: m.nombre || "", texto: corto(m.texto), ts: m.ts };
+  }
+  cerrar();
+  return { turnos: out, dudosos };
+}
+
+export function resumen(lista, ahora = Date.now()) {
+  const r = lista.filter((t) => t.min != null).sort((a, b) => a.min - b.min);
+  const prom = (k) => (r.length ? Math.round(r.reduce((s, t) => s + t[k], 0) / r.length) : null);
+  const uno = (t) => (t ? { conv: t.conv, nombre: t.nombre, texto: t.texto, min: Math.round(t.min), ts: t.ts } : null);
+  const pend = lista.filter((t) => t.resp_ts == null && !t.vencido).sort((a, b) => a.ts - b.ts);
+  return {
+    respondidas: r.length, promedio: prom("min"), promedioHorario: prom("minHorario"), mediana: r.length ? Math.round(r[Math.floor((r.length - 1) / 2)].min) : null,
+    rapida: uno(r[0]), lenta: uno(r[r.length - 1]), esperando: pend.length,
+    pendientes: pend.slice(0, 8).map((t) => ({ conv: t.conv, nombre: t.nombre, texto: t.texto, min: Math.round((ahora - t.ts) / 60000) })),
+    sinRespuesta: lista.filter((t) => t.vencido).length,
+  };
+}
+
+async function veredictos(env, desde) {
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS w_crit (id TEXT PRIMARY KEY, ts INTEGER, mide INTEGER)").run();
+  return new Map((await todas(env, "SELECT id, mide FROM w_crit WHERE ts>=?", desde)).map((x) => [x.id, !!x.mide]));
+}
+async function mensajesWA(env, desde) {
+  return todas(env, "SELECT m.id, m.conv, m.yo, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.conv, m.ts LIMIT 30000", desde).catch(() => []);
+}
+async function mensajesIG(env, desde) {
+  return todas(env, "SELECT id, conv, yo, texto, ts, usuario AS nombre FROM ig_msg WHERE ts>=? ORDER BY conv, ts LIMIT 10000", desde).catch(() => []);
+}
+
+export async function respuestas(env, dias, ahora = Date.now()) {
+  const desde = ahora - dias * DIA, ver = await veredictos(env, desde);
+  const [wa, ig] = await Promise.all([mensajesWA(env, desde), mensajesIG(env, desde)]);
+  const primerIG = (await env.DB.prepare("SELECT MIN(ts) t FROM ig_msg").first().catch(() => null))?.t || null;
+  return {
+    whatsapp: { ...resumen(turnos(wa, ver, ahora).turnos, ahora), mensajes: wa.length },
+    instagram: { ...resumen(turnos(ig, ver, ahora).turnos, ahora), mensajes: ig.length, desde: primerIG, sync: +(await kvGet(env, "ig_dms_sync")) || null, error: (await kvGet(env, "ig_dms_error")) || "" },
+  };
+}
+
+// La IA decide los mensajes dudosos (ni pregunta clara ni cierre claro). La llama el cron cada 15 minutos.
+export async function clasificarDudosos(env, iaJSON, ahora = Date.now()) {
+  const desde = ahora - 3 * DIA, ver = await veredictos(env, desde);
+  const [wa, ig] = await Promise.all([mensajesWA(env, desde), mensajesIG(env, desde)]);
+  const d = [...turnos(wa, ver, ahora).dudosos, ...turnos(ig, ver, ahora).dudosos].sort((a, b) => b.ts - a.ts).slice(0, 30);
+  if (!d.length) return 0;
+  const r = await iaJSON(env, `Somos Te Importamos (importaciones por encargo, Argentina). Medimos cuánto tardamos en contestar a clientes.
+Para cada mensaje de un CLIENTE decidí si ESPERA una respuesta nuestra. true: pregunta, consulta, pedido, datos que mandó para que sigamos, un "sí, mandame", un saludo que abre la charla. false: agradecimiento, acuse ("dale", "ok", "perfecto"), despedida, "lo vemos y te digo".
+${d.map((x, i) => `${i + 1}. ${x.antes ? `(nosotros dijimos: "${x.antes}") ` : ""}CLIENTE: "${x.texto}"`).join("\n")}
+Respondé SOLO JSON: {"r":[{"n":1,"espera":true}]}`).catch(() => null);
+  const ops = [];
+  for (const y of r?.r || []) { const x = d[+y.n - 1]; if (x) ops.push(env.DB.prepare("INSERT OR REPLACE INTO w_crit (id, ts, mide) VALUES (?,?,?)").bind(x.id, x.ts, y.espera ? 1 : 0)); }
+  if (ops.length) await env.DB.batch(ops);
+  return ops.length;
+}
+
+// ---------- Mensajes a los grupos ----------
+const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo".split(" "));
+const claves = (t) => new Set(norm(t).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMUNES.has(w)));
+const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
+
+export async function grupos(env, dias, ahora = Date.now()) {
+  const desde = ahora - dias * DIA;
+  const env_ = await todas(env, "SELECT m.id, m.conv, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=1 AND m.yo=1 AND m.hist=0 ORDER BY m.ts LIMIT 3000", desde);
+  const conRe = "SELECT m.conv, m.texto, m.ts, m.re, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.yo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.ts LIMIT 20000";
+  const priv = await todas(env, conRe, desde).catch(() => todas(env, conRe.replace("m.re,", "NULL AS re,"), desde));
+  // El mismo texto mandado a varios grupos el mismo día es UN mensaje
+  const msgs = new Map(), porStanza = new Map(), porGrupo = new Map();
+  for (const m of env_) {
+    const k = diaAR(m.ts) + "|" + (norm(m.texto).slice(0, 120) || m.id);
+    const x = msgs.get(k) || { ts: m.ts, texto: corto(m.texto, 200), grupos: new Set(), claves: claves(m.texto), respuestas: new Map() };
+    const g = m.nombre || "Grupo sin nombre";
+    x.grupos.add(g); msgs.set(k, x); porStanza.set(stanza(m.id), x); porGrupo.set(g, (porGrupo.get(g) || 0) + 1);
+  }
+  const lista = [...msgs.values()];
+  const frec = new Map(); for (const x of lista) for (const w of x.claves) frec.set(w, (frec.get(w) || 0) + 1);
+  for (const p of priv) {
+    const citado = p.re && porStanza.get(p.re);
+    if (citado) { citado.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true }); continue; }
+    // Probable: dentro de las 24 h nombra algo propio de ese mensaje (una palabra que casi no aparece en los otros). Se le atribuye al más reciente.
+    const w = claves(p.texto);
+    for (let i = lista.length - 1; i >= 0; i--) {
+      const x = lista[i];
+      if (x.ts > p.ts) continue;
+      if (p.ts - x.ts > DIA) break;
+      if ([...w].some((k) => x.claves.has(k) && frec.get(k) <= Math.max(3, lista.length * 0.1))) { if (!x.respuestas.has(p.conv)) x.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: false }); break; }
+    }
+  }
+  return {
+    enviados: lista.length, envios: env_.length, contestados: lista.filter((x) => x.respuestas.size).length,
+    porGrupo: [...porGrupo].map(([grupo, n]) => ({ grupo, n })).sort((a, b) => b.n - a.n),
+    mensajes: lista.reverse().slice(0, 60).map((x) => ({ ts: x.ts, texto: x.texto, grupos: [...x.grupos], respuestas: [...x.respuestas.values()] })),
+  };
+}
+
+// ---------- Historias y videos por día ----------
+export async function publicaciones(env, dias = 14, ahora = Date.now()) {
+  const desde = Date.parse(diaAR(ahora - (dias - 1) * DIA) + "T00:00:00Z") + AR;
+  const leer = (sql) => todas(env, sql, desde).catch(() => []);
+  const [hist, ig, tt] = await Promise.all([
+    leer("SELECT ts FROM ig_stories_pub WHERE ts>=?"), leer("SELECT ts FROM ig_posts WHERE ts>=? AND tipo='REELS'"), leer("SELECT ts FROM tt_posts WHERE ts>=?")]);
+  const primera = (await env.DB.prepare("SELECT MIN(ts) t FROM ig_stories_pub").first().catch(() => null))?.t || null;
+  const cuenta = (l, d) => l.filter((x) => diaAR(x.ts) === d).length;
+  const filas = Array.from({ length: dias }, (_, i) => diaAR(ahora - i * DIA)).map((d) => ({
+    dia: d, historias: !primera || d < diaAR(primera) ? null : cuenta(hist, d), reels: cuenta(ig, d), tiktok: cuenta(tt, d) }));
+  let tiktokLeido = null; try { tiktokLeido = JSON.parse((await kvGet(env, "tt_ultimo")) || "null")?.ts || null; } catch {}
+  return { dias: filas, igLeido: +(await kvGet(env, "ig_sync_ts")) || null, historiasLeido: +(await kvGet(env, "ig_historias_ts")) || null, tiktokLeido };
+}
+
+// ---------- Rendimiento del contenido ----------
+const interacciones = (p) => (p.likes || 0) + (p.comentarios || 0) + (p.guardados || 0) + (p.compartidos || 0);
+function sumar(l, base) {
+  const con = l.filter((p) => p[base] > 0), total = con.reduce((s, p) => s + p[base], 0);
+  return { videos: l.length, total, promedio: con.length ? Math.round(total / con.length) : null, engagement: total ? Math.round((con.reduce((s, p) => s + interacciones(p), 0) / total) * 1000) / 10 : null };
+}
+export async function rendimiento(env, dias = 30, ahora = Date.now()) {
+  const desde = ahora - 2 * dias * DIA, corte = ahora - dias * DIA;
+  const leer = (sql) => todas(env, sql, desde).catch(() => []);
+  const [ig, tt] = await Promise.all([
+    leer("SELECT ts, link, texto, alcance, vistas, likes, comentarios, guardados, compartidos FROM ig_posts WHERE ts>=? AND tipo='REELS' ORDER BY ts DESC"),
+    leer("SELECT ts, link, texto, vistas, likes, comentarios, guardados, compartidos FROM tt_posts WHERE ts>=? ORDER BY ts DESC")]);
+  const red = (l, base) => ({
+    ahora: sumar(l.filter((p) => p.ts >= corte), base), antes: sumar(l.filter((p) => p.ts < corte), base),
+    videos: l.filter((p) => p.ts >= corte).map((p) => ({ ts: p.ts, link: p.link, texto: corto(p.texto, 70), alcance: p.alcance ?? null, vistas: p.vistas ?? null, compartidos: p.compartidos ?? null, guardados: p.guardados ?? null,
+      engagement: p[base] > 0 ? Math.round((interacciones(p) / p[base]) * 1000) / 10 : null })).sort((a, b) => (b[base] || 0) - (a[base] || 0)).slice(0, 30),
+  });
+  return { dias, instagram: red(ig, "alcance"), tiktok: red(tt, "vistas") };
+}
+
+// ---------- Ideas virales (las junta el worker buscador cada 5 días, ver buscador/src/ideas.js) ----------
+export async function ideas(env) {
+  const lista = await todas(env, "SELECT * FROM ideas_virales ORDER BY tanda DESC, confirmado DESC, puntaje DESC LIMIT 60").catch(() => []);
+  const json = async (k) => { try { return JSON.parse((await kvGet(env, k)) || "null"); } catch { return null; } };
+  return { lista, ultimo: await json("ideas_ultimo"), corriendo: !!(await kvGet(env, "ideas_run")), pedido: !!(await kvGet(env, "ideas_forzar")) };
+}
+
+export async function apiMedidores(env, que, url, body) {
+  const d = Math.min(Math.max(+url.searchParams.get("d") || 7, 1), 90);
+  if (que === "respuestas") return respuestas(env, d);
+  if (que === "grupos") return grupos(env, d);
+  if (que === "publicaciones") return publicaciones(env);
+  if (que === "rendimiento") return rendimiento(env, Math.max(d, 7));
+  if (que === "ideas") {
+    if (body?.accion === "buscar") await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES ('ideas_forzar',?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(String(Date.now())).run();
+    return ideas(env);
+  }
+  return { error: "medidor desconocido" };
+}

@@ -91,7 +91,7 @@ export async function guardarVirales(env, items, { propio = "", ahora = Date.now
 }
 
 // Una vuelta (cron cada 2 min del buscador): sigue la lectura en curso o lanza una si toca.
-export async function vueltaVirales(env, { apify, gastoMes, topeMes, ahora = Date.now(), forzar = false, leerSubs = fetch }) {
+export async function vueltaVirales(env, { apify, gastoMes, topeMes, ahora = Date.now(), forzar = false, soloPedido = false, leerSubs = fetch }) {
   if (!env.APIFY_TOKEN || env.VIRALES === "0") return "";
   const pedido = await kvGet(env, "vir_forzar");
   const run = JSON.parse((await kvGet(env, "vir_run")) || "null");
@@ -116,6 +116,8 @@ export async function vueltaVirales(env, { apify, gastoMes, topeMes, ahora = Dat
     if (ahora - run.desde > VIRALES.minutosMax * 60e3) { await apify(env, `/actor-runs/${run.id}/abort`, { method: "POST" }); await env.DB.prepare("DELETE FROM kv WHERE k='vir_run'").run(); await kvPut(env, "vir_ultimo", JSON.stringify({ ts: ahora, estado: "VENCIDA" })); return "Virales: lectura vencida, cortada"; }
     return "Virales: leyendo";
   }
+  // La lectura automática la reemplazó ideas.js (cada 5 días, mismo presupuesto): esta queda solo para "Leer ahora"
+  if (!forzar && soloPedido) return "";
   const ult = JSON.parse((await kvGet(env, "vir_ultimo")) || "null");
   const d = new Date(ahora - AR);
   // La primera vez va apenas puede; después, los lunes a las 5 (y nunca antes de 6 días y medio de la anterior)

@@ -145,6 +145,15 @@ export async function syncPosts(env, ig, iniciales = {}) {
     ins?.reach ?? null, ins?.views ?? null, ins?.saved ?? null, ins?.shares ?? null, ins?.comments ?? m.comments_count ?? null, ins?.likes ?? m.like_count ?? null,
     ins?.follows ?? null, ins?.profile_visits ?? null, ins?.ig_reels_avg_watch_time ?? null, ins ? Date.now() : null));
   if (st.length) await env.DB.batch(st);
+  // Si el recorrido va por páginas viejas, igual se mira la primera: si no, un reel nuevo tardaba horas en aparecer
+  if (after) {
+    try {
+      const nuevos = (await ig("/me/media", "GET", { fields: campos, limit: "10" })).data || [];
+      const alta = nuevos.map((m) => env.DB.prepare("INSERT OR IGNORE INTO ig_posts (id, ts, tipo, media, link, texto) VALUES (?,?,?,?,?,?)")
+        .bind(m.id, Date.parse(m.timestamp) || 0, m.media_product_type === "REELS" ? "REELS" : m.media_product_type === "STORY" ? "STORY" : "FEED", m.media_type || "", m.permalink || "", String(m.caption || "").slice(0, 600)));
+      if (alta.length) await env.DB.batch(alta);
+    } catch (e) {}
+  }
   // Próxima página: seguir mientras haya historial por recorrer o publicaciones recientes; si no, volver a empezar por lo más nuevo
   const sigue = lista.paging?.next && lista.paging?.cursors?.after;
   let proximo = "";
@@ -159,8 +168,10 @@ export async function syncPosts(env, ig, iniciales = {}) {
 export async function syncDMs(env, ig, { reintentoUnoPorUno = true } = {}) {
   const y = await yo(env, ig);
   let convs = [];
+  const pedir = (cuantos) => ig("/me/conversations", "GET", { platform: "instagram", fields: `id,updated_time,participants,messages.limit(${cuantos}){id,from,to,message,created_time}`, limit: "50" });
   try {
-    const r = await ig("/me/conversations", "GET", { platform: "instagram", fields: "id,updated_time,participants,messages.limit(1){id,from,to,message,created_time}", limit: "50" });
+    // Con varios mensajes por charla se mide el tiempo de respuesta; si Instagram lo rechaza por pesado, solo el último
+    const r = await pedir(10).catch((e) => { if (esPermiso(e.message) || e.message === "TOPE_CONSULTAS") throw e; return pedir(1); });
     convs = r.data || [];
   } catch (e) {
     if (esPermiso(e.message)) { await kvPut(env, "ig_dms_error", e.message); return { ok: false, error: e.message }; }
@@ -173,7 +184,9 @@ export async function syncDMs(env, ig, { reintentoUnoPorUno = true } = {}) {
     }
   }
   const esYo = (u) => u && (String(u.id) === y.id || (u.username && u.username === y.username));
-  const st = [];
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS ig_msg (id TEXT PRIMARY KEY, conv TEXT, usuario TEXT, yo INTEGER, texto TEXT, ts INTEGER)").run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS ig_msg_ts ON ig_msg(ts)").run();
+  const st = [], historial = [];
   for (const c of convs) {
     const msg = c.messages?.data?.[0];
     const otro = (c.participants?.data || []).find((u) => !esYo(u)) || (msg && !esYo(msg.from) ? msg.from : msg?.to?.data?.[0]) || {};
@@ -181,7 +194,15 @@ export async function syncDMs(env, ig, { reintentoUnoPorUno = true } = {}) {
     st.push(env.DB.prepare("INSERT INTO ig_dms (conv, usuario, usuario_id, ult_texto, ult_ts, ult_yo, actualizado) VALUES (?,?,?,?,?,?,?) ON CONFLICT(conv) DO UPDATE SET usuario = excluded.usuario, usuario_id = excluded.usuario_id, ult_texto = excluded.ult_texto, ult_ts = excluded.ult_ts, ult_yo = excluded.ult_yo, actualizado = excluded.actualizado")
       .bind(c.id, otro.username || "", String(otro.id || ""), String(msg.message || "[foto, video o audio]").slice(0, 400), Date.parse(msg.created_time || c.updated_time) || Date.now(), esYo(msg.from) ? 1 : 0, Date.now()));
   }
+  for (const c of convs) {
+    const otro = (c.participants?.data || []).find((u) => !esYo(u))?.username || "";
+    for (const m of c.messages?.data || []) {
+      const ts = Date.parse(m.created_time);
+      if (m.id && ts) historial.push(env.DB.prepare("INSERT OR IGNORE INTO ig_msg (id, conv, usuario, yo, texto, ts) VALUES (?,?,?,?,?,?)").bind(m.id, c.id, otro, esYo(m.from) ? 1 : 0, String(m.message || "(archivo)").slice(0, 400), ts));
+    }
+  }
   if (st.length) await env.DB.batch(st);
+  for (let i = 0; i < historial.length; i += 80) await env.DB.batch(historial.slice(i, i + 80));
   await kvPut(env, "ig_dms_error", "");
   await kvPut(env, "ig_dms_sync", Date.now());
   return { ok: true, charlas: st.length, pendientes: st.length ? (await env.DB.prepare("SELECT COUNT(*) n FROM ig_dms WHERE ult_yo = 0 AND ult_ts > ?").bind(Date.now() - 30 * 86400e3).first()).n : 0 };
@@ -219,6 +240,7 @@ export async function syncHistorias(env, ig) {
   const ahora = Date.now();
   for (const h of lista) await env.DB.prepare("INSERT INTO ig_stories_pub (id, ts, tipo, link, visto) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET visto=excluded.visto")
     .bind(String(h.id), Date.parse(h.timestamp) || ahora, h.media_type || "", h.permalink || "", ahora).run();
+  await kvPut(env, "ig_historias_ts", ahora);
   return lista.length;
 }
 export async function syncCompleto(env, igBase, iaImagen, iniciales = {}) {
@@ -228,7 +250,7 @@ export async function syncCompleto(env, igBase, iaImagen, iniciales = {}) {
   try { out.cuenta = !!(await syncCuenta(env, ig)); } catch (e) { out.cuenta = e.message; }
   try { out.posts = await syncPosts(env, ig, iniciales); } catch (e) { out.posts = e.message; }
   try { out.dms = await syncDMs(env, ig); } catch (e) { out.dms = e.message; }
-  if (new Date(Date.now() - 3 * 3600e3).getUTCHours() === 23) { try { out.historias = await syncHistorias(env, ig); } catch (e) { out.historias = e.message; } }   // una vez por día, ~23:17; o al toque con "actualizar ahora" del panel (/historias)
+  try { out.historias = await syncHistorias(env, ig); } catch (e) { out.historias = e.message; }   // en cada vuelta (es una sola consulta): con una vez por día, una falla perdía el día entero
   try { out.clasificados = await clasificar(env, ig, iaImagen); } catch (e) { out.clasificados = e.message; }
   out.consultas = ig.usadas();
   await kvPut(env, "ig_sync_ts", Date.now());

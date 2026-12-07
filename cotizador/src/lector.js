@@ -1,4 +1,5 @@
 import { syncProspectos } from "./prospeccion.js";
+import { clasificarDudosos } from "./medidores.js";
 import { listaCampana, marcarCampana, resultadoCampana } from "./campana.js";
 // Pedido ya pagado / en viaje: esos chats son de Manuel (no "pasame el alias", que es una compra todavía por cerrar)
 const RE_PEDIDO_CURSO = /te transfer[ií]|ya (te )?(pagu[eé]|transfer[ií]|deposit[eé])|comprobante|recib(imos|í) (el|tu) pago|pago recibido|ya est[aá] pago|se[ñn]ad[oa]\b|tu pedido (ya )?(sali[oó]|est[aá]|lleg|viene)|despachamos|despachado|en camino|vienen? (de|desde) china|ya (lo|los|las) (compramos|pedimos)|tracking|n[uú]mero de seguimiento|andreani|correo argentino|via cargo/i;
@@ -82,6 +83,7 @@ export async function prepararLector(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS ag_obj (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, metrica TEXT, periodo TEXT, meta INTEGER, activo INTEGER DEFAULT 1)"),
   ]);
   await env.DB.prepare("ALTER TABLE w_hito ADD COLUMN oculto INTEGER DEFAULT 0").run().catch(() => {});
+  await env.DB.prepare("ALTER TABLE w_msg ADD COLUMN re TEXT").run().catch(() => {});   // mensaje citado: para saber qué mensaje de grupo contestaron por privado
   // Índice parcial solo de chats privados (sin grupos ni historial): las métricas leían toda la tabla w_msg y descartaban casi todo
   await env.DB.prepare("CREATE INDEX IF NOT EXISTS w_msg_priv ON w_msg(ts) WHERE grupo=0 AND hist=0").run().catch(() => {});
   // Índices para no recorrer tablas enteras (D1 gratis: 5 millones de filas leídas por día)
@@ -287,8 +289,8 @@ async function guardarLote(env, lote) {
     const yo = esPropio(env, m.sender_address, lote.organization_address) ? 1 : 0;
     const grupo = esGrupo(conv) ? 1 : 0;
     const tipo = m.content?.kind || m.content?.type || "text";
-    ops.push(env.DB.prepare("INSERT OR IGNORE INTO w_msg (id,conv,grupo,yo,autor,autor_nombre,tipo,texto,ts,hist) VALUES (?,?,?,?,?,?,?,?,?,?)")
-      .bind(m.external_id, conv, grupo, yo, m.sender_address || null, m.sender_name || null, tipo, String(texto).slice(0, 4000), ts, hist));
+    ops.push(env.DB.prepare("INSERT OR IGNORE INTO w_msg (id,conv,grupo,yo,autor,autor_nombre,tipo,texto,ts,hist,re) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(m.external_id, conv, grupo, yo, m.sender_address || null, m.sender_name || null, tipo, String(texto).slice(0, 4000), ts, hist, String(m.content?.re_message_id || "").split(".").pop() || null));
     mensajes++;
     if (!grupo && m.external_id) kl.push({ id: m.external_id, conv, yo, nombre: m.sender_name || null, texto: String(texto).slice(0, 4000), ts });
     const c = convs.get(conv) || { conv, grupo, nombre: null, primer: ts, ult: 0, ultYo: 0, ultCli: 0, ultYoTs: 0, botTs: 0, texto: "", n: 0 };
@@ -775,6 +777,7 @@ export async function cronLector(env, iaJSON, scheduledTime) {
   const t = new Date(scheduledTime);
   const m = t.getUTCMinutes(), hAR = (t.getUTCHours() + 21) % 24;
   await cronKlosery(env, +t).catch((e) => console.log("klosery cron", e?.stack || e));   // pedidos de Klosery: latido, estados y reintentos
+  if (m % 15 === 13) await clasificarDudosos(env, iaJSON).catch((e) => console.log("medidores", e?.stack || e));   // mensajes dudosos: ¿esperan respuesta?
   if (m % 15 === 7) await analizarChats(env, iaJSON).catch((e) => console.log("lector analizar", e?.stack || e));
   // Pendientes viejos: si ya le escribimos después de crearse (y lo último es nuestro), o pasaron 4 días sin que el cliente escriba, se cierran solos (van a seguimientos)
   if (m % 15 === 9) await env.DB.prepare("UPDATE tareas SET estado='resuelta' WHERE estado='abierta' AND ref LIKE 'w805:%' AND EXISTS (SELECT 1 FROM w_conv c WHERE c.conv=tareas.tel AND ((c.ult_yo=1 AND COALESCE(c.ult_yo_ts,0)>tareas.ts) OR (tareas.ts<? AND COALESCE(c.ult_cliente_ts,0)<tareas.ts)))").bind(Date.now() - 4 * 86400e3).run().catch((e) => console.log("lector pend cierre", e?.stack || e));

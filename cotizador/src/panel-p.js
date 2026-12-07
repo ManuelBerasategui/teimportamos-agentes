@@ -63,7 +63,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 .lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
-<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
+<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
 <a class="b p web" href="/panel/web" title="Visitas, búsquedas, categorías y clics a WhatsApp de la página (PostHog)">📈 ESTADÍSTICAS WEB</a><a class="viejo" href="/panel/viejo">panel viejo</a></div></header>
 <div id="lectorCaido" class="lector-caido" hidden></div>
 <main>
@@ -122,6 +122,17 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
  <input id="lTxt" placeholder="Mensaje que le aparece escrito al cliente (opcional)"><div class="acc"><button class="b p" id="lCrear">Crear link</button></div><div id="lNuevo"></div></div>
  <div id="lLista"></div>
 </section>
+<section id="v-med" hidden>
+ <div class="seg" id="medPer"><button data-d="1">24 h</button><button data-d="7" class="on">7 días</button><button data-d="30">30 días</button></div>
+ <h2>Cuánto tardamos en contestar</h2><p class="mu">Se mide solo lo que espera respuesta (preguntas, pedidos, "sí, mandame"). No cuentan los "gracias" ni los "lo vemos y te digo", ni el bot. Pasadas 72 h cuenta como sin respuesta.</p><div id="medResp" class="mu">Cargando…</div>
+ <h2>Historias y videos por día</h2><div id="medPub" class="mu">Cargando…</div>
+ <h2>Mensajes a los grupos</h2><p class="mu">"Citó el mensaje" es seguro. "Probable" es alguien que en las 24 h siguientes escribió por privado nombrando el mismo producto.</p><div id="medGru" class="mu">Cargando…</div>
+ <h2>Rendimiento del contenido</h2><p class="mu">Engagement = me gusta, comentarios, guardados y compartidos sobre el alcance (Instagram) o sobre las vistas (TikTok, que no da alcance). Se compara con el período anterior; con 24 h o 7 días elegidos muestra 7 días.</p><div id="medRen" class="mu">Cargando…</div>
+</section>
+<section id="v-ideas" hidden>
+ <div class="card"><div class="top"><b>Ideas virales</b><button class="b p" id="ideasYa" style="margin-left:auto">Buscar ahora</button></div><div class="mu">Se buscan solas cada 5 días en Instagram y TikTok (videos de hasta 30 días). "Viral confirmado" = 5 veces o más la mediana de los últimos videos de esa cuenta. Vistas no son ventas: se mide con comentarios "CUPO" y entradas al grupo.</div><div class="mu" id="ideasEst"></div></div>
+ <div id="ideasLista"></div>
+</section>
 <section id="v-mesa">
  <div class="est" id="mesaEst"></div>
  <div class="card" id="mesaChat"><div class="top"><b>Hablá con los agentes</b><span class="mu">Escribí corto: ellos amplían la pregunta, buscan en los chats, los videos y los números, y te contestan con datos.</span></div>
@@ -135,7 +146,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
  <h2>La discusión entre los agentes</h2><p class="mu">Antes de decidir, cada agente le contesta a los otros con sus datos y un crítico ataca la conclusión más floja.</p><div class="card" id="mesaDebate"><div class="mu">Todavía no hubo discusión.</div></div>
  <h2>Hipótesis en curso <span class="n" id="mesaHipN">0</span></h2><p class="mu">Una hipótesis es una apuesta: "si hacemos X, el número Y pasa de tanto a tanto antes de tal fecha". Al vencer, se cierra como cumplida o fallida si hay datos suficientes; si la muestra es chica, queda como sin datos y no se toma como aprendizaje concluyente. Descartá solo la que te parezca mal planteada.</p><div class="tw" id="mesaHip"></div>
  <h2>Lo que vio cada agente</h2><div id="mesaAg"></div>
- <h2>Lo que se está pegando en otras cuentas</h2><p class="mu">Se lee solo todos los lunes (TikTok, por hashtag y por cuenta). El agente de Redes lo cruza con lo que publicamos.</p>
+ <h2>Lo que se está pegando en otras cuentas</h2><p class="mu">Se actualiza solo cada 5 días (ver la pestaña Ideas virales); "Leer ahora" lee las fuentes de abajo en TikTok. El agente de Redes lo cruza con lo que publicamos.</p>
  <div class="card"><div class="fila"><input id="virHash" placeholder="Hashtags separados por coma"><input id="virPerf" placeholder="Cuentas a seguir (sin @), separadas por coma"></div><div class="acc"><button class="b" id="virGuardar">Guardar fuentes</button><button class="b" id="virLeer">Leer ahora</button><span class="mu" id="virEst"></span></div></div>
  <div class="vir" id="mesaVir"></div>
  <h2>Posibles ventas para confirmar <span class="n" id="mesaVentasN">0</span></h2><p class="mu">El sistema vio una señal de pago en estos chats. No las cuenta como venta segura hasta que vos digas. "Sí, fue venta" la carga; "No fue venta" la saca de las cuentas.</p><div id="mesaVentas"></div>
@@ -176,7 +187,7 @@ function ver(v) {
   [].forEach.call(document.querySelectorAll("#tabs button"), function (x) { x.classList.toggle("on", x.dataset.v === v); });
   [].forEach.call(document.querySelectorAll("main section"), function (s) { s.hidden = s.id !== "v-" + v; });
   history.replaceState(null, "", "#" + v);
-  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
+  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "ideas") cargarIdeas(); if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
 }
 
 // ---- Lo que dicen los datos (el agente lo arma una vez por día; se puede actualizar)
@@ -648,6 +659,51 @@ $("#mesaVentas").addEventListener("click", function (e) { var b = e.target.close
 $("#mesaHip").addEventListener("click", function (e) { var b = e.target.closest("[data-hip]"); if (!b) return; api("mesa", { accion: "hipotesis", id: b.dataset.hip, estado: "descartada" }).then(function () { toast("Descartada"); cargarMesa(); }); });
 
 revisarLector(); setInterval(function () { if (!document.hidden) revisarLector(); }, 120000);
+// ---- Medidores
+var MED_D = 7;
+function dur(m) { return m == null ? "—" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : (m / 1440).toFixed(1).replace(".", ",") + " días"; }
+function tablaM(cab, filas) { return '<div class="tw"><table><tr>' + cab.map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr>" + filas.map(function (f) { return "<tr>" + f.map(function (c) { return "<td>" + (c == null ? "—" : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>"; }
+function quien(x, red) { return red === "ig" ? "@" + esc(x.nombre || "sin usuario") : '<span class="tel" data-tel="' + esc(x.conv) + '">' + telFmt(x.conv) + "</span> " + esc(x.nombre || ""); }
+function tarjeta(t, v, abajo) { return '<div class="card"><div class="kp">' + t + "</div><b>" + v + "</b>" + (abajo ? '<div class="mu">' + abajo + "</div>" : "") + "</div>"; }
+function bloqueResp(titulo, d, red) {
+  if (!d.mensajes) return '<h2>' + titulo + '</h2><div class="card mu">Sin mensajes en el período.' + (d.error ? " Error de Instagram: " + esc(d.error) : "") + "</div>";
+  var caso = function (t, x) { return x ? tarjeta(t, dur(x.min), quien(x, red) + "<br>“" + esc(x.texto) + "” · " + fechaHoraM(x.ts)) : ""; };
+  return "<h3>" + titulo + (red === "ig" && d.desde ? ' <span class="mu">(historial desde ' + fechaHoraM(d.desde) + ")</span>" : "") + '</h3><div class="eq">' +
+    tarjeta("Promedio", dur(d.promedio), "en horario de 9 a 23: " + dur(d.promedioHorario) + "<br>mediana: " + dur(d.mediana) + " · " + d.respondidas + " respuestas") +
+    caso("La más rápida", d.rapida) + caso("La más lenta", d.lenta) + tarjeta("Esperando ahora", d.esperando, d.sinRespuesta + " quedaron sin respuesta (+72 h)") + "</div>" +
+    (d.pendientes.length ? tablaM(["Esperando", "Qué preguntó", "Hace"], d.pendientes.map(function (x) { return [quien(x, red), esc(x.texto), dur(x.min)]; })) : "");
+}
+function cargarResp() { api("med/respuestas?d=" + MED_D).then(function (d) { $("#medResp").className = ""; $("#medResp").innerHTML = bloqueResp("WhatsApp", d.whatsapp, "wa") + bloqueResp("DMs de Instagram", d.instagram, "ig") + '<h3>DMs de TikTok</h3><div class="card mu">Sin datos: TikTok no permite leer los mensajes privados desde afuera, así que no se puede medir.</div>'; }).catch(function () { $("#medResp").textContent = "No pude leer los tiempos."; }); }
+function cargarGru() { api("med/grupos?d=" + MED_D).then(function (d) {
+  $("#medGru").className = "";
+  $("#medGru").innerHTML = '<div class="eq">' + tarjeta("Mensajes distintos", d.enviados, d.envios + " envíos contando cada grupo") + tarjeta("Con respuesta por privado", d.contestados, "") + "</div>" +
+    (d.porGrupo.length ? tablaM(["Grupo", "Mensajes"], d.porGrupo.map(function (g) { return [esc(g.grupo), g.n]; })) : '<div class="mu">No hay mensajes nuestros en grupos en el período.</div>') +
+    d.mensajes.map(function (m) { return '<div class="card"><div class="mu">' + fechaHoraM(m.ts) + " · " + m.grupos.length + (m.grupos.length === 1 ? " grupo" : " grupos") + "</div><div>" + esc(m.texto) + "</div>" + (m.respuestas.length ? m.respuestas.map(function (r) { return '<div class="nota">' + quien(r, "wa") + " · " + (r.exacta ? "citó el mensaje" : "probable") + ': “' + esc(r.texto) + "”</div>"; }).join("") : '<div class="mu">Sin respuesta por privado.</div>') + "</div>"; }).join("");
+}).catch(function () { $("#medGru").textContent = "No pude leer los grupos."; }); }
+function cargarPub() { api("med/publicaciones").then(function (d) {
+  $("#medPub").className = "";
+  $("#medPub").innerHTML = '<div class="mu">Instagram leído ' + haceT(d.igLeido) + " · historias " + haceT(d.historiasLeido) + " · TikTok " + haceT(d.tiktokLeido) + ' (se lee cada 2 días). "—" = no se registraba.</div>' +
+    tablaM(["Día", "Historias IG", "Reels IG", "TikTok"], d.dias.map(function (x) { return [x.dia.slice(8) + "/" + x.dia.slice(5, 7), x.historias, x.reels, x.tiktok]; }));
+}).catch(function () { $("#medPub").textContent = "No pude leer las publicaciones."; }); }
+function cargarRen() { api("med/rendimiento?d=" + (MED_D < 7 ? 7 : MED_D)).then(function (d) {
+  var red = function (nombre, r, base, rotulo) { var a = r.ahora, b = r.antes;
+    return "<h3>" + nombre + " · " + d.dias + ' días</h3><div class="eq">' + tarjeta(rotulo + " total", plata(a.total), "antes: " + plata(b.total)) + tarjeta(rotulo + " por video", a.promedio == null ? "—" : plata(a.promedio), "antes: " + (b.promedio == null ? "—" : plata(b.promedio))) + tarjeta("Engagement", a.engagement == null ? "—" : a.engagement + "%", "antes: " + (b.engagement == null ? "—" : b.engagement + "%")) + tarjeta("Videos", a.videos, "antes: " + b.videos) + "</div>" +
+      (r.videos.length ? tablaM(["Video", rotulo, "Engagement", "Compartidos", "Guardados"], r.videos.map(function (v) { return ['<a href="' + esc(v.link) + '" target="_blank" rel="noopener">' + fechaHoraM(v.ts) + "</a> " + esc(v.texto.slice(0, 40)), v[base] == null ? null : plata(v[base]), v.engagement == null ? null : v.engagement + "%", v.compartidos, v.guardados]; })) : ""); };
+  $("#medRen").className = ""; $("#medRen").innerHTML = red("Instagram", d.instagram, "alcance", "Alcance") + red("TikTok", d.tiktok, "vistas", "Vistas");
+}).catch(function () { $("#medRen").textContent = "No pude leer el rendimiento."; }); }
+function cargarMed() { cargarResp(); cargarPub(); cargarGru(); cargarRen(); }
+$("#medPer").addEventListener("click", function (e) { var b = e.target.closest("[data-d]"); if (!b) return; MED_D = +b.dataset.d; [].forEach.call($("#medPer").children, function (x) { x.classList.toggle("on", x === b); }); cargarResp(); cargarGru(); cargarRen(); });
+// ---- Ideas virales
+function pintarIdeas(d) {
+  var u = d.ultimo || {};
+  $("#ideasEst").innerHTML = d.corriendo ? "Buscando ahora… (tarda unos minutos)" : d.pedido ? "Pedido anotado: arranca en un par de minutos." : u.ts ? (u.error ? "Última búsqueda: " + esc(u.error) : "Última búsqueda " + fechaHoraM(u.ts) + ": " + (u.leidos || 0) + " videos mirados, " + (u.guardados || 0) + " ideas, USD " + (u.costo || 0).toFixed(2)) + ((u.fallas || []).length ? "<br>Fallas: " + esc(u.fallas.join(" · ")) : "") : "Todavía no corrió.";
+  $("#ideasLista").innerHTML = '<div class="vir">' + d.lista.map(function (v) { return '<div class="card"><div class="top"><span class="tag">' + (v.red === "tiktok" ? "TikTok" : "Instagram") + '</span><span class="tag">' + (v.confirmado ? "Viral confirmado" : "Candidato") + '</span><span class="mu">#' + esc(v.tema) + " · " + fechaHoraM(v.ts) + "</span></div>" +
+    '<div style="margin:6px 0"><a class="b p" href="' + esc(v.link) + '" target="_blank" rel="noopener">▶ Ver el video</a> <span class="mu">@' + esc(v.autor) + "</span></div>" +
+    "<div><b>" + plata(v.vistas) + "</b> vistas" + (v.veces ? " · " + String(v.veces).replace(".", ",") + "× su mediana" : " · mediana sin confirmar") + (v.compartidos ? " · " + plata(v.compartidos) + " compartidos" : "") + (v.guardados ? " · " + plata(v.guardados) + " guardados" : "") + (v.claude ? " · dice Claude" : "") + "</div>" +
+    '<div class="mu">' + esc((v.texto || "").slice(0, 160)) + "</div>" + '<div class="nota"><b>Para nosotros:</b> ' + (v.angulo ? esc(v.angulo) : "el ángulo se está escribiendo.") + "</div></div>"; }).join("") + "</div>";
+}
+function cargarIdeas() { api("med/ideas").then(pintarIdeas).catch(function () { $("#ideasEst").textContent = "No pude leer las ideas."; }); }
+$("#ideasYa").onclick = function () { if (!confirm("Una búsqueda gasta unos USD 0,45 de los 5 del mes. ¿La lanzo?")) return; api("med/ideas", { accion: "buscar" }).then(pintarIdeas); };
 var INI = (location.hash || "").slice(1); if (INI === "ag") INI = "mesa";
 ver(document.getElementById("v-" + INI) ? INI : "" || "mesa");
 setInterval(function () { if (!document.hidden && document.hasFocus() && !$("#v-hoy").hidden && !$("#mod").classList.contains("on")) cargarHoy(true); }, 30000);

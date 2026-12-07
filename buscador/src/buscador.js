@@ -1,5 +1,6 @@
 import { vueltaTikTok, gastoTikTokMes } from "./tiktok.js";
 import { vueltaVirales } from "./virales.js";
+import { vueltaIdeas } from "./ideas.js";
 /**
  * Buscador de proveedores · Te Importamos (v1.1: + búsqueda web multipaís con Tavily)
  *
@@ -592,7 +593,8 @@ export async function vuelta(env) {
   await recogerResultados(env, log).catch((e) => log.push("Error recogiendo: " + (e?.stack || e)));
   await lanzarNuevas(env, log).catch((e) => log.push("Error lanzando: " + (e?.stack || e)));
   await vueltaTikTok(env, { apify, gastoMes, topeMes: topes(env).usdPorMes }).then((x) => x && log.push(x)).catch((e) => log.push("Error TikTok: " + (e?.stack || e)));
-  await vueltaVirales(env, { apify, gastoMes, topeMes: topes(env).usdPorMes }).then((x) => x && log.push(x)).catch((e) => log.push("Error virales: " + (e?.stack || e)));
+  await vueltaVirales(env, { apify, gastoMes, topeMes: topes(env).usdPorMes, soloPedido: true }).then((x) => x && log.push(x)).catch((e) => log.push("Error virales: " + (e?.stack || e)));
+  await vueltaIdeas(env, { apify, gastoMes, topeMes: topes(env).usdPorMes, iaJSON }).then((x) => x && log.push(x)).catch((e) => log.push("Error ideas: " + (e?.stack || e)));
   if (log.length) console.log(log.join("\n"));
   return log;
 }
