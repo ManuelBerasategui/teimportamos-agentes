@@ -194,7 +194,7 @@ const ESQUEMA_REFS = "CREATE TABLE IF NOT EXISTS ideas_refs (semana TEXT, n INTE
 export async function cargarRefs(env, b) {
   const semana = semanaDe(Date.parse(String(b?.semana || "") + "T12:00:00Z") || Date.now()), s = (v, n = 600) => String(v || "").slice(0, n);
   await env.DB.prepare(ESQUEMA_REFS).run();
-  const ops = (Array.isArray(b?.ideas) ? b.ideas : []).slice(0, 60).filter((x) => x.titulo && /^https:\/\//.test(x.link || ""))
+  const ops = (Array.isArray(b?.ideas) ? b.ideas : []).slice(0, 60).filter((x) => x.titulo && (!x.link || /^https:\/\//.test(x.link)))
     .map((x) => env.DB.prepare("INSERT OR REPLACE INTO ideas_refs (semana,n,grupo,titulo,ref,link,prueba,copiar,extra) VALUES (?,?,?,?,?,?,?,?,?)").bind(semana, +x.n || 0, s(x.grupo, 80), s(x.titulo, 200), s(x.ref, 80), s(x.link, 300), s(x.prueba), s(x.copiar), s(x.extra)));
   if (ops.length) await env.DB.batch(ops);
   if (b?.notas) await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind("ideas_notas:" + semana, s(b.notas, 4000)).run();

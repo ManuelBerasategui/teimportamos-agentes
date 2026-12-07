@@ -93,7 +93,7 @@ const apify = async (_e, ruta, o) => {
 const op = { apify, gastoMes: async () => 0, topeMes: 4.5, iaJSON: async () => ({ r: [{ n: 1, angulo: "Contalo en primera persona" }] }), ahora };
 v.env.APIFY_TOKEN = "x";
 await I.vueltaIdeas(v.env, op);
-chk("barrida: un lector de TikTok y uno de Instagram con tope de gasto", lanzados.length === 2 && lanzados.every((l) => l.ruta.includes("maxTotalChargeUsd=0.25")) && lanzados[0].input.hashtags.length === 4 && lanzados[1].input.hashtags.length === 2);
+chk("barrida: un lector de TikTok y uno de Instagram con tope de gasto", lanzados.length === 2 && lanzados.every((l) => l.ruta.includes("maxTotalChargeUsd=0.5")) && lanzados[0].input.hashtags.length === 4 && lanzados[1].input.hashtags.length === 2);
 await I.vueltaIdeas(v.env, op); await I.vueltaIdeas(v.env, op);
 const filas = v.db.prepare("SELECT * FROM ideas_virales").all();
 chk("confirma contra la mediana y descarta lo normal de la cuenta", filas.length === 1 && filas[0].autor === "ana" && filas[0].confirmado === 1 && filas[0].veces === 40);
@@ -109,7 +109,7 @@ const n1 = lanzados.length;
 await I.vueltaIdeas(t.env, { ...op, gastoMes: async () => 4.4 });
 chk("sin presupuesto no lanza", lanzados.length === n1);
 
-await M.apiMedidores(vacio.env, "ideas", new URL("https://x/"), { accion: "cargar", semana: "2026-12-07", notas: "avión", ideas: [{ n: 1, titulo: "Idea", link: "https://x/v" }, { n: 2, titulo: "sin link" }] });
+await M.apiMedidores(vacio.env, "ideas", new URL("https://x/"), { accion: "cargar", semana: "2026-12-07", notas: "avión", ideas: [{ n: 1, titulo: "Idea", link: "https://x/v" }, { n: 2, titulo: "link raro", link: "javascript:alert(1)" }] });
 const sem = await M.ideas(vacio.env, "2026-12-06");
 chk("referencias por semana de domingo a sábado", sem.semana === "2026-12-06" && sem.refs.length === 1 && sem.notas === "avión" && (await M.ideas(vacio.env, "2020-01-01")).semanas.includes("2026-12-06"));
 

@@ -708,7 +708,7 @@ function pintarRefs(d) {
   var g = "";
   $("#ideasSem").innerHTML = d.semanas.map(function (s) { return '<option value="' + s + '"' + (s === d.semana ? " selected" : "") + ">Del " + diaCorto(s, 0) + " al " + diaCorto(s, 6) + "</option>"; }).join("");
   $("#ideasRefs").innerHTML = d.refs.map(function (v) { var h = v.grupo !== g ? "<h2>" + esc(g = v.grupo) + "</h2>" : "";
-    return h + '<div class="card"><div class="top"><span class="tag">' + v.n + "</span><b>" + esc(v.titulo) + '</b></div><div style="margin:6px 0"><a class="b p" href="' + esc(v.link) + '" target="_blank" rel="noopener">▶ Ver referencia</a> <span class="mu">' + esc(v.ref) + "</span></div>" +
+    return h + '<div class="card"><div class="top"><span class="tag">' + v.n + "</span><b>" + esc(v.titulo) + '</b></div><div style="margin:6px 0">' + (v.link ? '<a class="b p" href="' + esc(v.link) + '" target="_blank" rel="noopener">▶ Ver referencia</a> ' : "") + '<span class="mu">' + esc(v.ref) + (v.link ? "" : " (sin link)") + "</span></div>" +
       (v.prueba ? '<div class="mu">Prueba: ' + esc(v.prueba) + "</div>" : "") + '<div class="nota"><b>Para nosotros:</b> ' + esc(v.copiar) + "</div>" + (v.extra ? '<div class="mu">' + esc(v.extra) + "</div>" : "") + "</div>"; }).join("") +
     (d.notas ? '<div class="card"><b>Antes de usar los guiones</b><div class="cons">' + esc(d.notas) + "</div></div>" : "");
 }

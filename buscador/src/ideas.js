@@ -13,7 +13,7 @@ export const IDEAS = {
   cadaDias: 5, dias: 30, veces: 5,
   tiktokPorRun: 4, igPorRun: 2, porHashtag: 12,
   confirmarTT: 3, confirmarIG: 2, ultimos: 12,
-  usdCorrida: 0.5, topeActor: 0.25, minutosMax: 25, mostrarMax: 12,
+  usdCorrida: 0.5, topeActor: 0.5, minutosMax: 25, mostrarMax: 12,
   actorTT: "clockworks~tiktok-scraper", actorIGTag: "apify~instagram-hashtag-scraper", actorIGReel: "apify~instagram-reel-scraper",
 };
 export const TAGS_IG = ["importacionesdechina", "importaciongrupal", "importardesdechina", "cargaconsolidada", "compragrupal"];
