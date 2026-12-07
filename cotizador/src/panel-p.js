@@ -63,7 +63,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 .lector-caido[hidden]{display:none}
 #v-med h2,#v-ideas h2{margin:34px 0 6px}#v-med h3{margin:22px 0 10px;font-size:17px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #v-med>p,#v-ideas>p{margin:0 0 12px;max-width:70ch}
-#v-med .eq{gap:12px;margin-bottom:12px}#v-med .eq .card{padding:14px 16px;display:flex;flex-direction:column;gap:6px}#v-med .eq .card b{font-size:30px;font-variant-numeric:tabular-nums}
+#v-med .eq{gap:12px;margin-bottom:12px}#v-med .eq .card{padding:14px 16px;display:flex;flex-direction:column;gap:6px}#v-med .eq .card b{font-size:24px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #v-med .eq .card .tel{font-size:14px}#v-med .cita{border-left:3px solid var(--li);padding-left:8px;font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #v-med .tw{margin-bottom:14px}#v-med td{font-variant-numeric:tabular-nums;vertical-align:top}#v-med th.txt,#v-med td.txt{text-align:left;white-space:normal;min-width:180px}#v-med td .tel{font-size:14px;white-space:nowrap}#v-med td a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
 #v-med>.card,#v-med #medGru>.card,#v-ideas .card{margin-bottom:10px;line-height:1.55}#v-ideas .vir{gap:12px}#v-ideas .vir .card{margin:0}#v-ideas .top{margin-bottom:4px}.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
