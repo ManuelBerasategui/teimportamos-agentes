@@ -60,7 +60,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 15px;border-radius:10px;display:none;z-index:30;font-weight:600}
 @media (max-width:560px){.viejo{display:none}nav button{padding:6px 9px;font-size:13px}}
 .lector-caido{background:#c92a2a;color:#fff;padding:14px 18px;font-size:15px;line-height:1.45;display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:25;box-shadow:0 2px 10px rgba(0,0,0,.25)}
-.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
+.lector-caido[hidden]{display:none}.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
 <nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
