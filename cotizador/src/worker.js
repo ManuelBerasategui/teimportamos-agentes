@@ -1,3 +1,4 @@
+import { medirD1, informeD1 } from "./d1uso.js";
 import { rutaLector, apiLector, cronLector, paginaReporte } from "./lector.js";
 import { PANEL_805 } from "./lector-panel.js";
 import { apiCotizar, paginaCotizacion, PANEL_COTIZAR, cotizarAuto } from "./cotizar.js";
@@ -3518,37 +3519,46 @@ api("estado").then(function (s) {
 `;
 
 // ---------------- Entrada ----------------
-export default {
-  async scheduled(evento, envBase, ctx) {
+const HANDLER = {
+  async scheduled(evento, envBase0, ctx) {
+    const M = medirD1(envBase0.DB, "cron");   // cuenta filas leídas de D1 por tarea (ver /panel/p/api/d1uso)
+    const envBase = { ...envBase0, DB: M.db };
     const env = { ...envBase, ESTADO: await almacen(envBase) };
     // Se usa la hora PROGRAMADA del cron (no la del reloj al terminar): así el resumen
     // y los seguimientos no se saltean aunque la vuelta tarde
     const m = new Date(evento.scheduledTime || Date.now()).getUTCMinutes();
     ctx.waitUntil((async () => {
       const h = new Date(evento.scheduledTime || Date.now()).getUTCHours();
-      if (h === APRENDIZAJE.horaUTC && m === APRENDIZAJE.minuto) await autoaprender(env).catch((e) => console.log("Error autoaprender:", e?.stack || e));
-      if (m % 5 === 0) await recordarVentanas(env).catch((e) => console.log("Error recordatorio ventana:", e?.stack || e));
-      if (m % 5 === 2) await supervisarChats(env, h % SALUD.supervisorCadaHoras === 0 && m === 22).catch((e) => console.log("Error supervisor:", e?.stack || e));
-      await procesarBuffers(env).catch((e) => console.log("Error red:", e?.stack || e));
-      await cronLector(env, iaJSON, evento.scheduledTime || Date.now()).catch((e) => console.log("Error lector 805:", e?.stack || e));
-      await cronTablero(env).catch((e) => console.log("Error tablero:", e?.stack || e));
+      if ((M.tarea = "autoaprender", h === APRENDIZAJE.horaUTC && m === APRENDIZAJE.minuto)) await autoaprender(env).catch((e) => console.log("Error autoaprender:", e?.stack || e));
+      if ((M.tarea = "recordarVentanas", m % 5 === 0)) await recordarVentanas(env).catch((e) => console.log("Error recordatorio ventana:", e?.stack || e));
+      if ((M.tarea = "supervisarChats", m % 5 === 2)) await supervisarChats(env, h % SALUD.supervisorCadaHoras === 0 && m === 22).catch((e) => console.log("Error supervisor:", e?.stack || e));
+      M.tarea = "procesarBuffers"; await procesarBuffers(env).catch((e) => console.log("Error red:", e?.stack || e));
+      M.tarea = "cronLector"; await cronLector(env, iaJSON, evento.scheduledTime || Date.now()).catch((e) => console.log("Error lector 805:", e?.stack || e));
+      M.tarea = "cronTablero"; await cronTablero(env).catch((e) => console.log("Error tablero:", e?.stack || e));
       // Entrenamiento del contestador: de noche y cuando se pide (rondas chicas, una por minuto)
-      await claveNueva(env).catch(() => {});   // clave de Gemini cambiada: limpia los avisos viejos sin esperar a que alguien use la IA
-      if (env.DB && env.LECTOR_TOKEN) await cronEntrenador(env, iaJSON, (ctx, ia) => simularRedactar(env, ia, ctx, T), evento.scheduledTime || Date.now()).catch((e) => console.log("Error entrenador:", e?.stack || e));
+      M.tarea = "claveNueva"; await claveNueva(env).catch(() => {});   // clave de Gemini cambiada: limpia los avisos viejos sin esperar a que alguien use la IA
+      if ((M.tarea = "cronEntrenador", env.DB && env.LECTOR_TOKEN)) await cronEntrenador(env, iaJSON, (ctx, ia) => simularRedactar(env, ia, ctx, T), evento.scheduledTime || Date.now()).catch((e) => console.log("Error entrenador:", e?.stack || e));
       // Cotización automática y asistente de Telegram: apagados (Manuel no los usa; gastaban cupo de D1). Para volver: COTIZ_AUTO=1 / TELEGRAM_ASISTENTE=1
-      if (m % 5 === 4 && env.LECTOR_TOKEN && env.COTIZ_AUTO === "1") await cotizarAuto(env, { T, leerPagina, iaJSON, iaConImagenes }).catch((e) => console.log("Error cotización automática:", e?.stack || e));
-      if (env.DB) await cronVideos(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error videos:", e?.stack || e));
-      if (env.DB && env.TELEGRAM_ASISTENTE === "1") await cronAsistente(env, evento.scheduledTime || Date.now(), iaJSON).catch((e) => console.log("Error asistente:", e?.stack || e));
-      if (env.DB) await cronGrupos(env, iaJSON, evento.scheduledTime || Date.now(), BASE_URL).catch((e) => console.log("Error grupos:", e?.stack || e));
-      if (env.DB) await cronRedes(env, iaJSON, evento.scheduledTime || Date.now(), BASE_URL, T).catch((e) => console.log("Error redes:", e?.stack || e));
-      if (env.DB) await cronMesa(env, iaJSON, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error mesa:", e?.stack || e));
-      if (env.DB) await cronFotoWeb(env, iaJSON, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error foto PostHog:", e?.stack || e));   // cada 14 días: insights de PostHog → la mesa decide
-      if (env.DB) await cronCandidatos(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error candidatos ML:", e?.stack || e));   // ML → 1688 → margen (minuto 20 de cada hora)
-      if (env.DB) await cronMLApi(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error ML API:", e?.stack || e));   // 07:00 AR: tendencias y listados por la API oficial de Mercado Libre (de a poco, cada minuto)
-      if (env.DB) await cronTendencias(env, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error tendencias:", e?.stack || e));   // 09:10 AR: tendencias del día (lunes: semana; día 1: mes) listas para grupos e Instagram
+      if ((M.tarea = "cotizarAuto", m % 5 === 4 && env.LECTOR_TOKEN && env.COTIZ_AUTO === "1")) await cotizarAuto(env, { T, leerPagina, iaJSON, iaConImagenes }).catch((e) => console.log("Error cotización automática:", e?.stack || e));
+      if ((M.tarea = "cronVideos", env.DB)) await cronVideos(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error videos:", e?.stack || e));
+      if ((M.tarea = "cronAsistente", env.DB && env.TELEGRAM_ASISTENTE === "1")) await cronAsistente(env, evento.scheduledTime || Date.now(), iaJSON).catch((e) => console.log("Error asistente:", e?.stack || e));
+      if ((M.tarea = "cronGrupos", env.DB)) await cronGrupos(env, iaJSON, evento.scheduledTime || Date.now(), BASE_URL).catch((e) => console.log("Error grupos:", e?.stack || e));
+      if ((M.tarea = "cronRedes", env.DB)) await cronRedes(env, iaJSON, evento.scheduledTime || Date.now(), BASE_URL, T).catch((e) => console.log("Error redes:", e?.stack || e));
+      if ((M.tarea = "cronMesa", env.DB)) await cronMesa(env, iaJSON, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error mesa:", e?.stack || e));
+      if ((M.tarea = "cronFotoWeb", env.DB)) await cronFotoWeb(env, iaJSON, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error foto PostHog:", e?.stack || e));   // cada 14 días: insights de PostHog → la mesa decide
+      if ((M.tarea = "cronCandidatos", env.DB)) await cronCandidatos(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error candidatos ML:", e?.stack || e));   // ML → 1688 → margen (minuto 20 de cada hora)
+      if ((M.tarea = "cronMLApi", env.DB)) await cronMLApi(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error ML API:", e?.stack || e));   // 07:00 AR: tendencias y listados por la API oficial de Mercado Libre (de a poco, cada minuto)
+      if ((M.tarea = "cronTendencias", env.DB)) await cronTendencias(env, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error tendencias:", e?.stack || e));   // 09:10 AR: tendencias del día (lunes: semana; día 1: mes) listas para grupos e Instagram
+      await M.volcar();
     })());
   },
-  async fetch(req, envBase, ctx) {
+  async fetch(req, envBase0, ctx) {
+    const u0 = new URL(req.url);
+    const M = medirD1(envBase0.DB, "web " + u0.pathname.replace(/\/[0-9a-f]{12,}.*$/i, "/…").slice(0, 60));
+    try { return await HANDLER.fetchMedido(req, { ...envBase0, DB: M.db }, ctx); }
+    finally { ctx?.waitUntil?.(M.volcar()); }
+  },
+  async fetchMedido(req, envBase, ctx) {
     const env = { ...envBase, ESTADO: await almacen(envBase) };
     const url = new URL(req.url);
     const clave = url.searchParams.get("clave");
@@ -3613,6 +3623,7 @@ export default {
       url.searchParams.set("quien", quien);
     }
     if (url.pathname === "/panel" || url.pathname === "/panel/p") return new Response(conApp(PANEL_P), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+    if (url.pathname === "/panel/p/api/d1uso") return Response.json(await informeD1(envBase.DB, url.searchParams.get("dia")).catch((e) => ({ error: String(e?.message || e) })));   // qué consultas se comen el cupo de D1
     if (url.pathname.startsWith("/panel/p/api/")) return apiTablero(env, req, url, url.searchParams.get("quien"), iaJSON).catch((e) => Response.json({ error: String(e?.message || e).slice(0, 400) }, { status: 500 }));
     if (url.pathname === "/panel/media") {
       try {
@@ -3773,3 +3784,4 @@ export default {
     return new Response("Método no permitido", { status: 405 });
   },
 };
+export default HANDLER;
