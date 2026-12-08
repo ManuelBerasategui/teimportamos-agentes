@@ -1,4 +1,5 @@
-import { medirD1, informeD1 } from "./d1uso.js";
+import { cronKlosery } from "./klosery.js";
+import { medirD1, informeD1, leidasHoy, FRENO_D1 } from "./d1uso.js";
 import { rutaLector, apiLector, cronLector, paginaReporte } from "./lector.js";
 import { PANEL_805 } from "./lector-panel.js";
 import { apiCotizar, paginaCotizacion, PANEL_COTIZAR, cotizarAuto } from "./cotizar.js";
@@ -3529,6 +3530,14 @@ const HANDLER = {
     const m = new Date(evento.scheduledTime || Date.now()).getUTCMinutes();
     ctx.waitUntil((async () => {
       const h = new Date(evento.scheduledTime || Date.now()).getUTCHours();
+      // Freno de D1: si hoy ya se leyó mucho, las tareas automáticas esperan al reinicio (21:00 AR).
+      // Los mensajes del lector, Klosery (latido) y el panel siguen andando con el cupo que queda.
+      const leidas = await leidasHoy(envBase0.DB);
+      if (leidas > FRENO_D1) {
+        if (m === 0) console.log("D1 frenado: " + leidas + " filas leídas hoy");
+        M.tarea = "cronKlosery"; await cronKlosery(env, evento.scheduledTime || Date.now()).catch(() => {});
+        await M.volcar(); return;
+      }
       if ((M.tarea = "autoaprender", h === APRENDIZAJE.horaUTC && m === APRENDIZAJE.minuto)) await autoaprender(env).catch((e) => console.log("Error autoaprender:", e?.stack || e));
       if ((M.tarea = "recordarVentanas", m % 5 === 0)) await recordarVentanas(env).catch((e) => console.log("Error recordatorio ventana:", e?.stack || e));
       if ((M.tarea = "supervisarChats", m % 5 === 2)) await supervisarChats(env, h % SALUD.supervisorCadaHoras === 0 && m === 22).catch((e) => console.log("Error supervisor:", e?.stack || e));
