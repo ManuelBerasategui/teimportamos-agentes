@@ -747,7 +747,7 @@ var VID_EST = { pendiente: "Pendiente", hecho: "Hecho", publicado: "Publicado" }
 function vidFecha(s) { if (!s) return ""; var d = s.slice(8, 10) + "/" + s.slice(5, 7); return s.length > 10 ? d + " " + s.slice(11, 16) : d; }
 function vidCuando(s) { var t = Date.parse(s.length === 10 ? s + "T23:59:00-03:00" : s); return t > Date.now() ? "Programado para el " : "Publicado el "; }
 function pintarVid(d) {
-  if (!d || d.error) { toast(d && d.error ? d.error : "No pude guardar"); return; }
+  if (!d || d.error) { var m = d && d.error ? (/row write limit/.test(d.error) ? "La base (D1) llegó al tope gratis de escrituras del día. Vuelve a andar a las 21:00 (hora de Argentina)." : d.error) : "No pude guardar"; toast(m); if (!VID.length) { $("#vidLista").className = "card mu"; $("#vidLista").textContent = m; } return; }
   VID = d.videos || [];
   var deC = VID.filter(function (v) { return v.cuenta === VID_C; }), n = function (e) { return deC.filter(function (v) { return v.estado === e; }).length; };
   $("#vidTit").textContent = VID_C === "principal" ? "Videos · cuenta principal (te.importamos.arg)" : "Videos · cuenta de moda (teimportamosmoda.arg)";
