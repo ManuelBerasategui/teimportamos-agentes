@@ -67,9 +67,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 #v-med .eq .card .tel{font-size:14px}#v-med .cita{border-left:3px solid var(--li);padding-left:8px;font-style:italic;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #v-med .tw{margin-bottom:14px}#v-med td{font-variant-numeric:tabular-nums;vertical-align:top}#v-med th.txt,#v-med td.txt{text-align:left;white-space:normal;min-width:180px}#v-med td .tel{font-size:14px;white-space:nowrap}#v-med td a{color:var(--ac);font-weight:600;text-decoration:none;white-space:nowrap}
 #v-med>.card,#v-med #medGru>.card,#v-ideas .card{margin-bottom:10px;line-height:1.55}#v-ideas .vir{gap:12px}#v-ideas .vir .card{margin:0}#v-ideas .top{margin-bottom:4px}.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
+#v-vid .eq{margin-bottom:12px}#v-vid .eq .card{cursor:pointer}#v-vid .eq .card.on{outline:2px solid var(--ac)}#v-vid .vv{border-left:4px solid var(--k,var(--li))}#v-vid .vv[data-e="pendiente"]{--k:var(--warn)}#v-vid .vv[data-e="hecho"]{--k:#1c7ed6}#v-vid .vv[data-e="publicado"]{--k:var(--ok)}
+#v-vid .vv .top b{font-size:16px}#v-vid .est-t{color:#fff;background:var(--k)}#v-vid .arch{font:12.5px ui-monospace,Consolas,monospace;color:var(--mu);word-break:break-all;cursor:pointer;margin-top:6px}#v-vid .arch:hover{color:var(--ac)}#v-vid .dat{margin-top:6px;font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap}#v-vid .acc select{width:auto;padding:5px 9px;font-size:13px}
+#vidForm label{font-size:13px;color:var(--mu);display:block;margin:0 0 3px}#vidForm .chk{display:flex;gap:14px;align-items:center;padding-top:22px}#vidForm .chk label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--tx)}#vidForm .chk input{width:auto}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
-<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
+<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
 <a class="b p web" href="/panel/web" title="Visitas, búsquedas, categorías y clics a WhatsApp de la página (PostHog)">📈 ESTADÍSTICAS WEB</a><a class="viejo" href="/panel/viejo">panel viejo</a></div></header>
 <div id="lectorCaido" class="lector-caido" hidden></div>
 <main>
@@ -141,6 +144,20 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
  <div id="ideasRefs"></div>
  <h2>Encontradas solas</h2><div id="ideasLista"></div>
 </section>
+<section id="v-vid" hidden>
+ <div class="card"><div class="top"><b id="vidTit">Videos</b><span class="mu">Reels animados: qué falta hacer, qué está terminado y qué ya salió. Claude lo actualiza solo cuando termina o programa un video.</span><button class="b p" id="vidNuevo" style="margin-left:auto">+ Agregar video</button></div></div>
+ <div class="eq" id="vidCuenta"></div>
+ <div class="card" id="vidForm" hidden>
+  <div class="top" style="margin-bottom:8px"><b id="vidFormT">Agregar video</b></div>
+  <div class="fila"><div><label>Código</label><input id="vfCod" placeholder="K3"></div><div style="grid-column:span 2"><label>Título</label><input id="vfTit" placeholder="El outfit de ..."></div></div>
+  <div class="fila"><div><label>Cuenta</label><select id="vfCta"><option value="moda">Moda (teimportamosmoda.arg)</option><option value="principal">Principal (te.importamos.arg)</option></select></div><div><label>Estado</label><select id="vfEst"><option value="pendiente">Pendiente</option><option value="hecho">Hecho</option><option value="publicado">Publicado</option></select></div><div><label>Terminado el</label><input id="vfHecho" type="date"></div></div>
+  <div class="fila"><div><label>Publicado / programado</label><input id="vfPub" type="datetime-local"></div><div class="chk"><label><input type="checkbox" id="vfIg"> Instagram</label><label><input type="checkbox" id="vfTt"> TikTok</label></div></div>
+  <div class="fila"><div><label>Archivo final</label><input id="vfArch" placeholder="C:\Users\...\Finales\ropa\K3_algo.mp4"></div></div>
+  <div class="fila"><div><label>Notas</label><textarea id="vfNotas" rows="2"></textarea></div></div>
+  <div class="acc"><button class="b p" id="vfGuardar">Guardar</button><button class="b" id="vfCancelar">Cancelar</button><button class="b x" id="vfBorrar" style="margin-left:auto" hidden>Borrar</button></div>
+ </div>
+ <div id="vidLista" class="mu">Cargando…</div>
+</section>
 <section id="v-mesa">
  <div class="est" id="mesaEst"></div>
  <div class="card" id="mesaChat"><div class="top"><b>Hablá con los agentes</b><span class="mu">Escribí corto: ellos amplían la pregunta, buscan en los chats, los videos y los números, y te contestan con datos.</span></div>
@@ -193,9 +210,9 @@ var cargado = {};
 $("#tabs").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; ver(b.dataset.v); });
 function ver(v) {
   [].forEach.call(document.querySelectorAll("#tabs button"), function (x) { x.classList.toggle("on", x.dataset.v === v); });
-  [].forEach.call(document.querySelectorAll("main section"), function (s) { s.hidden = s.id !== "v-" + v; });
+  [].forEach.call(document.querySelectorAll("main section"), function (s) { s.hidden = s.id !== "v-" + (/^vid/.test(v) ? "vid" : v); });
   history.replaceState(null, "", "#" + v);
-  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "ideas") cargarIdeas(); if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
+  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
 }
 
 // ---- Lo que dicen los datos (el agente lo arma una vez por día; se puede actualizar)
@@ -724,8 +741,65 @@ function pintarIdeas(d) {
 }
 function cargarIdeas() { api("med/ideas" + (IDEAS_SEM ? "?s=" + IDEAS_SEM : "")).then(pintarIdeas).catch(function () { $("#ideasEst").textContent = "No pude leer las ideas."; }); }
 $("#ideasYa").onclick = function () { if (!confirm("Una búsqueda gasta unos USD 0,45 de los 5 del mes. ¿La lanzo?")) return; api("med/ideas", { accion: "buscar" }).then(pintarIdeas); };
-var INI = (location.hash || "").slice(1); if (INI === "ag") INI = "mesa";
-ver(document.getElementById("v-" + INI) ? INI : "" || "mesa");
+// ---- Videos (produccion.js): pendientes, hechos y publicados
+var VID = [], VID_C = "moda", VID_F = "", VID_ED = null, VID_PUB0 = "";
+var VID_EST = { pendiente: "Pendiente", hecho: "Hecho", publicado: "Publicado" }, VID_RED = { ig: "Instagram", tiktok: "TikTok" };
+function vidFecha(s) { if (!s) return ""; var d = s.slice(8, 10) + "/" + s.slice(5, 7); return s.length > 10 ? d + " " + s.slice(11, 16) : d; }
+function vidCuando(s) { var t = Date.parse(s.length === 10 ? s + "T23:59:00-03:00" : s); return t > Date.now() ? "Programado para el " : "Publicado el "; }
+function pintarVid(d) {
+  if (!d || d.error) { toast(d && d.error ? d.error : "No pude guardar"); return; }
+  VID = d.videos || [];
+  var deC = VID.filter(function (v) { return v.cuenta === VID_C; }), n = function (e) { return deC.filter(function (v) { return v.estado === e; }).length; };
+  $("#vidTit").textContent = VID_C === "principal" ? "Videos · cuenta principal (te.importamos.arg)" : "Videos · cuenta de moda (teimportamosmoda.arg)";
+  $("#vidCuenta").innerHTML = ["", "pendiente", "hecho", "publicado"].map(function (e) { return '<div class="card' + (VID_F === e ? " on" : "") + '" data-f="' + e + '"><div class="kp">' + (e ? VID_EST[e] + "s" : "Todos") + "</div><b>" + (e ? n(e) : deC.length) + "</b></div>"; }).join("");
+  var l = deC.filter(function (v) { return !VID_F || v.estado === VID_F; });
+  $("#vidLista").className = "";
+  $("#vidLista").innerHTML = l.map(function (v) {
+    return '<div class="card vv" data-e="' + v.estado + '" data-c="' + esc(v.codigo) + '"><div class="top"><span class="tag est-t">' + VID_EST[v.estado] + "</span><b>" + esc(v.codigo) + (v.titulo ? " · " + esc(v.titulo) : "") + "</b></div>" +
+      '<div class="dat">' + (v.hecho ? "<span>Terminado el " + vidFecha(v.hecho) + "</span>" : "") + (v.estado === "publicado" && v.publicado ? "<span>" + vidCuando(v.publicado) + vidFecha(v.publicado) + (v.redes.length ? " en " + v.redes.map(function (r) { return VID_RED[r] || r; }).join(" y ") : "") + "</span>" : "") + "</div>" +
+      (v.archivo ? '<div class="arch" data-arch="' + esc(v.archivo) + '" title="Copiar la ruta">' + esc(v.archivo) + "</div>" : "") + (v.notas ? '<div class="nota">' + esc(v.notas) + "</div>" : "") +
+      '<div class="acc"><select data-est>' + ["pendiente", "hecho", "publicado"].map(function (e) { return '<option value="' + e + '"' + (e === v.estado ? " selected" : "") + ">" + VID_EST[e] + "</option>"; }).join("") + '</select><button class="b" data-ed>Editar</button></div></div>';
+  }).join("") || '<div class="vacio">No hay videos ' + (VID_F ? VID_EST[VID_F].toLowerCase() + "s" : "cargados") + ".</div>";
+}
+function cargarVid() { api("videos").then(pintarVid).catch(function () { $("#vidLista").textContent = "No pude leer los videos."; }); }
+$("#vidCuenta").addEventListener("click", function (e) { var c = e.target.closest("[data-f]"); if (!c) return; VID_F = c.dataset.f; pintarVid({ videos: VID }); });
+$("#vidLista").addEventListener("click", function (e) {
+  var a = e.target.closest("[data-arch]");
+  if (a) { (navigator.clipboard ? navigator.clipboard.writeText(a.dataset.arch) : Promise.reject()).then(function () { toast("Ruta copiada"); }).catch(function () { prompt("Ruta:", a.dataset.arch); }); return; }
+  var b = e.target.closest("[data-ed]"); if (b) vidAbrir(b.closest("[data-c]").dataset.c);
+});
+$("#vidLista").addEventListener("change", function (e) {
+  var s = e.target.closest("[data-est]"); if (!s) return;
+  var c = s.closest("[data-c]").dataset.c, body = { accion: "estado", codigo: c, estado: s.value };
+  if (s.value === "publicado") {
+    var ahora = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
+    var f = prompt("¿Cuándo se publicó o se programó? (AAAA-MM-DD HH:MM, hora de Argentina)", ahora); if (f === null) { cargarVid(); return; }
+    var r = prompt("¿En qué redes? (ig, tiktok)", "ig, tiktok"); if (r === null) { cargarVid(); return; }
+    f = f.trim(); body.fecha = f.length > 10 ? f.replace(" ", "T") + "-03:00" : f; body.redes = r;
+  }
+  api("videos", body).then(function (d) { if (d.ok) toast(c + ": " + VID_EST[s.value]); pintarVid(d); if (!d.ok) cargarVid(); });
+});
+function vidAbrir(c) {
+  var v = VID.filter(function (x) { return x.codigo === c; })[0] || { codigo: "", titulo: "", cuenta: VID_C, estado: "pendiente", hecho: "", publicado: "", redes: [], archivo: "", notas: "" };
+  VID_ED = c || null; VID_PUB0 = v.publicado || "";
+  $("#vidFormT").textContent = c ? "Editar " + c : "Agregar video";
+  $("#vfCod").value = v.codigo; $("#vfCod").disabled = !!c; $("#vfTit").value = v.titulo; $("#vfCta").value = v.cuenta; $("#vfEst").value = v.estado;
+  $("#vfHecho").value = (v.hecho || "").slice(0, 10); $("#vfPub").value = v.publicado ? (v.publicado.length > 10 ? v.publicado.slice(0, 16) : v.publicado + "T12:00") : "";
+  $("#vfIg").checked = v.redes.indexOf("ig") >= 0; $("#vfTt").checked = v.redes.indexOf("tiktok") >= 0; $("#vfArch").value = v.archivo; $("#vfNotas").value = v.notas;
+  $("#vfBorrar").hidden = !c; $("#vidForm").hidden = false; $("#vidForm").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("#vidNuevo").onclick = function () { vidAbrir(""); };
+$("#vfCancelar").onclick = function () { $("#vidForm").hidden = true; };
+$("#vfBorrar").onclick = function () { if (!confirm("¿Borrar " + VID_ED + " de la lista? (el archivo no se toca)")) return; api("videos", { accion: "borrar", codigo: VID_ED }).then(function (d) { if (d.ok) { $("#vidForm").hidden = true; toast("Borrado"); } pintarVid(d); }); };
+$("#vfGuardar").onclick = function () {
+  var pub = $("#vfPub").value, p0 = VID_PUB0;
+  var pubOut = !pub ? "" : p0 && (p0.length > 10 ? p0.slice(0, 16) : p0 + "T12:00") === pub ? p0 : pub + "-03:00";
+  var body = { accion: VID_ED ? "editar" : "agregar", codigo: VID_ED || $("#vfCod").value, titulo: $("#vfTit").value, cuenta: $("#vfCta").value, estado: $("#vfEst").value, hecho: $("#vfHecho").value, publicado: pubOut,
+    redes: [$("#vfIg").checked ? "ig" : "", $("#vfTt").checked ? "tiktok" : ""].filter(Boolean), archivo: $("#vfArch").value, notas: $("#vfNotas").value };
+  api("videos", body).then(function (d) { if (d.ok) { $("#vidForm").hidden = true; toast("Guardado"); } pintarVid(d); });
+};
+var INI = (location.hash || "").slice(1); if (INI === "ag") INI = "mesa"; if (INI === "vid") INI = "vidm";
+ver(/^vid[mp]$/.test(INI) || document.getElementById("v-" + INI) ? INI : "" || "mesa");
 setInterval(function () { if (!document.hidden && document.hasFocus() && !$("#v-hoy").hidden && !$("#mod").classList.contains("on")) cargarHoy(true); }, 30000);
 document.addEventListener("visibilitychange", function () { if (!document.hidden && !$("#v-hoy").hidden) cargarHoy(true); });
 </script></body></html>`;
