@@ -126,13 +126,13 @@ export function agruparPedidos(filas, max = 10) {
     if (!x || x.n < 2) break;   // uno solo no es demanda repetida
     const suyos = [...quedan.values()].filter((f) => f.w.includes(palabra));
     suyos.forEach((f) => quedan.delete(f.conv));
-    out.push({ producto: palabra, personas: suyos.length, ejemplos: [...new Set(suyos.map((f) => corto(f.producto, 50)))].slice(0, 3) });
+    out.push({ producto: palabra, personas: suyos.length, convs: suyos.map((f) => f.conv), ejemplos: [...new Set(suyos.map((f) => corto(f.producto, 50)))].slice(0, 3) });
   }
   return out;
 }
 async function masPedidos(env, desde, hasta) {
   const filas = await todas(env, "SELECT conv, producto FROM w_conv WHERE grupo=0 AND COALESCE(prov,0)=0 AND COALESCE(producto,'')<>'' AND COALESCE(etapa,'')<>'no_cliente' AND ult_cliente_ts>=? AND ult_cliente_ts<?", desde, hasta + 2 * DIA).catch(() => []);
-  return agruparPedidos(filas);
+  return agruparPedidos(filas).map(({ convs, ...x }) => x);   // al informe no van los teléfonos
 }
 
 // ---------- Metas propuestas: un paso alcanzable desde lo que de verdad pasó, no un deseo ----------
