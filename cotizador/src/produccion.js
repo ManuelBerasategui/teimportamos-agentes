@@ -72,7 +72,7 @@ async function guardar(env, c, o, quien, nuevo) {
     .bind(c, o.titulo || "", o.cuenta || "moda", o.estado || "pendiente", o.archivo || "", o.hecho || "", o.publicado || "", o.redes || "", o.notas || "", o.idea || "", o.producto || "", nuevo ? ahora : o.creado_ts || ahora, ahora, txt(quien, 60)).run();
 }
 
-// Deja un video pendiente con código propio (PED1, ANU1…). Lo usan las pestañas Pedidos y Anuncios
+// Deja un video pendiente con código propio (ANU1, ANU2…). Lo usa la pestaña Anuncios
 export async function pasarAVideos(env, prefijo, { titulo, cuenta, notas }, quien) {
   if (txt(titulo, 160).length < 5) throw new Error("Ponele un título a nuestra versión");
   const n = Math.max(0, ...(await listar(env)).videos.map((x) => (x.codigo.startsWith(prefijo) ? +x.codigo.slice(prefijo.length) || 0 : 0))) + 1;
