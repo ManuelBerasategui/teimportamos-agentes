@@ -252,6 +252,13 @@ button.cel{border-style:dashed;border-color:var(--mu);background:none;cursor:poi
   <div class="chips" id="mesaSug"></div>
   <div class="fila"><textarea id="mesaQ" rows="2" placeholder="Ej: qué pasa que no estamos cerrando?"></textarea></div><button class="b p" id="mesaEnv">Preguntar</button>
  </div>
+ <h2>Lo que hay que publicar</h2><p class="mu">Historias, videos y carruseles de cada día, por cuenta. Preguntale a los agentes "¿qué historias subo hoy?" (contesta directo con esta lista) o al de Redes "proponeme las historias de la semana que viene" (las carga acá como propuesta y las van ajustando en la charla). Tildá lo que ya subiste.</p>
+ <div class="card" id="cont">
+  <div class="acc" style="margin-top:0"><div class="seg" id="contSem"><button data-s="0" class="on">Esta semana</button><button data-s="1">La que viene</button></div><div class="seg" id="contCta"><button data-c="" class="on">Las dos cuentas</button><button data-c="principal">Principal</button><button data-c="moda">Moda</button></div><button class="b" id="contMas" style="margin-left:auto">+ Agregar</button><button class="b p" id="contConf" hidden>Confirmar propuesta</button></div>
+  <div class="mu" id="contVid" style="margin-top:8px"></div>
+  <div id="contForm" hidden style="margin-top:10px"><div class="fila"><input id="cfDia" type="date"><select id="cfCta"><option value="principal">Principal</option><option value="moda">Moda</option></select><select id="cfTipo"><option value="historia">Historia</option><option value="video">Video</option><option value="carrusel">Carrusel</option></select><input id="cfN" type="number" min="1" max="20" placeholder="N.º (orden del día)"></div><div class="fila"><input id="cfTema" placeholder="Tema: qué se muestra"><input id="cfPal" placeholder="Palabra (opcional)" style="max-width:180px"><input id="cfHora" placeholder="Hora HH:MM (opcional)" style="max-width:180px"></div><div class="fila"><input id="cfDet" placeholder="Detalle (opcional)"></div><div class="acc"><button class="b p" id="cfGuardar">Guardar</button><button class="b" id="cfCancelar">Cancelar</button></div></div>
+  <div id="contLista" class="mu" style="margin-top:8px">Cargando…</div>
+ </div>
  <h2>Ideas de los agentes <span class="n" id="mesaIdeasN">0</span></h2><p class="mu">Las dejan solos en cada corrida (06:10, 13:30 y 20:30). Marcá las que te sirven y las que no: en la corrida siguiente proponen más de las primeras y dejan de repetir las segundas.</p><div id="mesaIdeas"></div>
  <div class="card" id="mesaLectura"><div class="top"><b>Lectura de hoy</b><button class="b" id="mesaCorrer" style="margin-left:auto">Correr ahora</button></div><div class="cons mu" id="mesaLecTxt">Todavía no corrió.</div><div id="mesaDec"></div><div id="mesaRumbo"></div></div>
  <h2>La discusión entre los agentes</h2><p class="mu">Antes de decidir, cada agente le contesta a los otros con sus datos y un crítico ataca la conclusión más floja.</p><div class="card" id="mesaDebate"><div class="mu">Todavía no hubo discusión.</div></div>
@@ -601,7 +608,56 @@ $("#cotCola").addEventListener("click", function (e) { var q = e.target.closest(
 
 // ---- Mesa de agentes
 var MESA = null, MESA_HILO = [];
-function cargarMesa() { api("mesa").then(function (d) { MESA = d; pintarMesa(d); }).catch(function () {}); }
+function cargarMesa() { api("mesa").then(function (d) { MESA = d; pintarMesa(d); }).catch(function () {}); cargarCont(); }
+// ---- Lo que hay que publicar (contenido.js, guardado en el KV del worker; copia en este navegador por si el servidor no responde)
+var CONT_S = 0, CONT_C = "", CONT = null, CONT_DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+function contSumar(d, n) { return new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10); }
+function contHoy() { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); }
+function contLunes(d) { var w = (new Date(d + "T12:00:00Z").getUTCDay() + 6) % 7; return contSumar(d, -w); }
+function cargarCont() {
+  var desde = contSumar(contLunes(contHoy()), 7 * CONT_S), k = "cont:" + desde;
+  api("contenido?desde=" + desde + "&hasta=" + contSumar(desde, 6)).then(function (d) { if (d.error) throw d; try { localStorage.setItem(k, JSON.stringify(d)); } catch (e) {} pintarCont(d); })
+    .catch(function () { var c = null; try { c = JSON.parse(localStorage.getItem(k) || "null"); } catch (e) {} if (c) { pintarCont(c); $("#contVid").textContent = "El servidor no respondió: muestro la última copia guardada en este navegador."; } else $("#contLista").textContent = "No pude leer el plan."; });
+}
+function pintarCont(d) {
+  CONT = d; var hoy = d.hoy || contHoy();
+  var it = d.items.filter(function (x) { return !CONT_C || x.cuenta === CONT_C; });
+  var vids = (d.videos || []).filter(function (v) { return !CONT_C || v.cuenta === CONT_C; });
+  $("#contVid").innerHTML = vids.length ? "Videos terminados sin publicar (pestañas Videos): <b>" + vids.map(function (v) { return esc(v.codigo + (v.titulo ? " · " + v.titulo : "")) + " (" + v.cuenta + ")"; }).join(", ") + "</b>" : "";
+  $("#contConf").hidden = !d.items.some(function (x) { return x.propuesta; });
+  var dias = []; for (var i = 0; i < 7; i++) dias.push(contSumar(d.desde, i));
+  $("#contLista").className = "";
+  $("#contLista").innerHTML = '<div class="tw"><table><tr><th>Día</th><th class="txt">Qué se publica</th></tr>' + dias.map(function (dia) {
+    var del = it.filter(function (x) { return x.dia === dia; }), f = new Date(dia + "T12:00:00Z");
+    var cab = CONT_DIAS[f.getUTCDay()] + " " + f.getUTCDate() + "/" + (f.getUTCMonth() + 1) + (dia === hoy ? ' <span class="tag" style="background:var(--ac);color:#fff">hoy</span>' : "");
+    return '<tr' + (dia < hoy ? ' style="opacity:.55"' : "") + '><td style="vertical-align:top">' + cab + '</td><td class="txt" style="white-space:normal;text-align:left">' + (del.map(function (x) {
+      return '<div class="contIt" data-id="' + esc(x.id) + '" style="display:flex;gap:8px;align-items:baseline;margin:3px 0"><input type="checkbox" data-hecho' + (x.estado === "hecho" ? " checked" : "") + ' style="width:auto"><span' + (x.estado === "hecho" ? ' style="text-decoration:line-through;color:var(--mu)"' : "") + '><span class="tag">' + (CONT_C ? "" : (x.cuenta === "moda" ? "Moda · " : "Principal · ")) + x.tipo + " " + x.n + (x.hora ? " · " + esc(x.hora) : "") + "</span> " + esc(x.tema) + (x.palabra ? ' <b>' + esc(x.palabra) + "</b>" : "") + (x.detalle ? ' <span class="mu">— ' + esc(x.detalle) + "</span>" : "") + (x.propuesta ? ' <span class="tag" style="color:var(--warn)">propuesta</span>' : "") + '</span><span style="margin-left:auto;white-space:nowrap"><button class="b" data-ed style="padding:2px 8px">Editar</button> <button class="b x" data-del style="padding:2px 8px">✕</button></span></div>';
+    }).join("") || '<span class="mu">—</span>') + "</td></tr>";
+  }).join("") + "</table></div>";
+}
+$("#contSem").addEventListener("click", function (e) { var b = e.target.closest("[data-s]"); if (!b) return; CONT_S = +b.dataset.s; [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); cargarCont(); });
+$("#contCta").addEventListener("click", function (e) { var b = e.target.closest("[data-c]"); if (!b) return; CONT_C = b.dataset.c; [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); if (CONT) pintarCont(CONT); });
+function contRes(r) { if (r && r.errores && r.errores.length) toast(r.errores[0]); else if (r && r.error) toast(r.error); cargarCont(); }
+$("#contLista").addEventListener("change", function (e) { var c = e.target.closest("[data-hecho]"); if (!c) return; api("contenido", { accion: "estado", id: c.closest("[data-id]").dataset.id, estado: c.checked ? "hecho" : "pendiente" }).then(contRes); });
+$("#contLista").addEventListener("click", function (e) {
+  var row = e.target.closest("[data-id]"); if (!row) return; var id = row.dataset.id;
+  if (e.target.closest("[data-del]")) { if (confirm("¿Sacar esto del plan?")) api("contenido", { accion: "borrar", id: id }).then(contRes); return; }
+  if (e.target.closest("[data-ed]")) { var x = CONT.items.filter(function (y) { return y.id === id; })[0]; if (x) contAbrir(x); }
+});
+var CONT_ED = null;
+function contAbrir(x) {
+  CONT_ED = x ? x.id : null; x = x || { dia: CONT_S ? contSumar(contLunes(contHoy()), 7) : contHoy(), cuenta: CONT_C || "principal", tipo: "historia", n: "", tema: "", palabra: "", hora: "", detalle: "" };
+  $("#cfDia").value = x.dia; $("#cfCta").value = x.cuenta; $("#cfTipo").value = x.tipo; $("#cfN").value = x.n; $("#cfTema").value = x.tema || ""; $("#cfPal").value = x.palabra || ""; $("#cfHora").value = x.hora || ""; $("#cfDet").value = x.detalle || "";
+  $("#contForm").hidden = false;
+}
+$("#contMas").onclick = function () { contAbrir(null); };
+$("#cfCancelar").onclick = function () { $("#contForm").hidden = true; };
+$("#cfGuardar").onclick = function () {
+  var it = { dia: $("#cfDia").value, cuenta: $("#cfCta").value, tipo: $("#cfTipo").value, n: +$("#cfN").value || 1, tema: $("#cfTema").value, palabra: $("#cfPal").value, hora: $("#cfHora").value, detalle: $("#cfDet").value, propuesta: false };
+  if (CONT_ED) it.id = CONT_ED;
+  api("contenido", { accion: "guardar", items: [it] }).then(function (r) { if (r.ok) $("#contForm").hidden = true; contRes(r); });
+};
+$("#contConf").onclick = function () { api("contenido", { accion: "confirmar", semana: CONT.desde }).then(function (r) { toast("Propuesta confirmada"); contRes(r); }); };
 function fechaHoraM(ts) { return ts ? new Date(ts).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-"; }
 var CAND_ESTADO = { ganador: ["ok", "Ganador"], no_da: ["warn", "No da el margen"], falta_dato: ["warn", "Falta un dato"], buscando: ["", "Buscando en 1688"], sin_proveedor: ["warn", "Sin proveedor en 1688"], en_cola: ["", "Pasa ML · en cola para 1688"], observando: ["", "Observando"] };
 function cargarCandidatos() { api("mesa?cand=1").then(pintarCandidatos).catch(function () { var e = $("#candEstado"); if (e) e.textContent = "No pude cargar los candidatos."; }); }
@@ -754,7 +810,7 @@ function preguntarMesa() {
   var q = $("#mesaQ").value.trim(); if (!q || MESA_OCUPADA) return; $("#mesaQ").value = ""; MESA_OCUPADA = true;
   var quien = QUIEN;
   MESA_HILO.push({ rol: "u", texto: q }, { rol: "a", agente: quien, texto: "Entendiendo la pregunta y buscando los datos…" }); pintarMesaHilo();
-  api("mesa", { accion: "preguntar", pregunta: q, agente: quien }).then(function (r) { MESA_OCUPADA = false; MESA_HILO[MESA_HILO.length - 1] = { rol: "a", agente: r.agente || quien, texto: r.respuesta || r.error || "No pude responder ahora.", entendi: r.entendi, consultas: r.consultas }; pintarMesaHilo(); pintarSug(r.seguir); })
+  api("mesa", { accion: "preguntar", pregunta: q, agente: quien }).then(function (r) { MESA_OCUPADA = false; MESA_HILO[MESA_HILO.length - 1] = { rol: "a", agente: r.agente || quien, texto: r.respuesta || r.error || "No pude responder ahora.", entendi: r.entendi, consultas: r.consultas }; pintarMesaHilo(); pintarSug(r.seguir); if (r.plan) cargarCont(); })
     .catch(function () { MESA_OCUPADA = false; MESA_HILO[MESA_HILO.length - 1] = { rol: "a", agente: quien, texto: "No pude responder ahora. Probá de nuevo." }; pintarMesaHilo(); });
 }
 $("#mesaEnv").onclick = preguntarMesa;

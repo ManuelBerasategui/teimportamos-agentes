@@ -1,5 +1,5 @@
 import { cronKlosery } from "./klosery.js";
-import { medirD1, informeD1, leidasHoy, FRENO_D1 } from "./d1uso.js";
+import { medirD1, informeD1, leidasHoy, escritasHoy, FRENO_D1, FRENO_ESCR } from "./d1uso.js";
 import { rutaLector, apiLector, cronLector, paginaReporte, telegram } from "./lector.js";
 import { cronSemana } from "./semana.js";
 import { cronAnuncios } from "./anuncios.js";
@@ -1926,17 +1926,17 @@ async function login(env, req, url) {
   if (!Object.keys(usuarios).length) return paginaLogin("Falta configurar PANEL_USUARIOS en Cloudflare.");
   // Freno anti fuerza bruta: 8 intentos fallidos por IP cada 15 minutos
   const ip = req.headers.get("cf-connecting-ip") || "x";
-  const kf = `loginfallo:${ip}`, fallos = +(await env.ESTADO.get(kf)) || 0;
+  const K = env.KV || env.ESTADO, kf = `loginfallo:${ip}`, fallos = +(await K.get(kf).catch(() => 0)) || 0;   // KV propio: el login no depende de que D1 tenga cupo
   if (fallos >= 8) return paginaLogin("Demasiados intentos. Probá de nuevo en 15 minutos.");
   const f = await req.formData();
   const u = String(f.get("u") || "").trim().toLowerCase(), p = String(f.get("p") || "").trim();
   let volver = String(f.get("volver") || "/panel");
   if (!volver.startsWith("/panel")) volver = "/panel";
   if (!usuarios[u] || usuarios[u] !== p) {
-    await env.ESTADO.put(kf, String(fallos + 1), { expirationTtl: 900 });
+    await K.put(kf, String(fallos + 1), { expirationTtl: 900 }).catch(() => {});
     return paginaLogin("Usuario o contraseña incorrectos.", volver);
   }
-  await env.ESTADO.delete(kf);
+  await K.delete(kf).catch(() => {});
   const exp = Date.now() + SESION_DIAS * 86400e3;
   const valor = `${u}.${exp}.${await firmarSesion(env, `${u}.${exp}`)}`;
   return new Response(null, { status: 303, headers: { Location: volver, "Set-Cookie": `ti_sesion=${encodeURIComponent(valor)}; Path=/; Max-Age=${SESION_DIAS * 86400}; HttpOnly; Secure; SameSite=Lax` } });
@@ -2010,7 +2010,7 @@ function conHora(v) {
 }
 async function almacen(env) {
   if (!env.DB) return env.ESTADO;
-  if (!tablaLista) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, exp INTEGER)").run(); tablaLista = true; }
+  if (!tablaLista) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, exp INTEGER)").run().catch((e) => console.log("kv D1:", e?.message || e)); tablaLista = true; }
   return {
     async get(k) {
       const r = await env.DB.prepare("SELECT v, exp FROM kv WHERE k = ?").bind(k).first();
@@ -3526,7 +3526,7 @@ const HANDLER = {
   async scheduled(evento, envBase0, ctx) {
     const M = medirD1(envBase0.DB, "cron");   // cuenta filas leídas de D1 por tarea (ver /panel/p/api/d1uso)
     const envBase = { ...envBase0, DB: M.db };
-    const env = { ...envBase, ESTADO: await almacen(envBase) };
+    const env = { ...envBase, ESTADO: await almacen(envBase), KV: envBase.ESTADO };
     // Se usa la hora PROGRAMADA del cron (no la del reloj al terminar): así el resumen
     // y los seguimientos no se saltean aunque la vuelta tarde
     const m = new Date(evento.scheduledTime || Date.now()).getUTCMinutes();
@@ -3534,9 +3534,9 @@ const HANDLER = {
       const h = new Date(evento.scheduledTime || Date.now()).getUTCHours();
       // Freno de D1: si hoy ya se leyó mucho, las tareas automáticas esperan al reinicio (21:00 AR).
       // Los mensajes del lector, Klosery (latido) y el panel siguen andando con el cupo que queda.
-      const leidas = await leidasHoy(envBase0.DB);
-      if (leidas > FRENO_D1) {
-        if (m === 0) console.log("D1 frenado: " + leidas + " filas leídas hoy");
+      const leidas = await leidasHoy(envBase0.DB), escritas = await escritasHoy(envBase0.DB);
+      if (leidas > FRENO_D1 || escritas > FRENO_ESCR) {
+        if (m === 0) console.log("D1 frenado: " + leidas + " filas leídas y " + escritas + " escritas hoy");
         M.tarea = "cronKlosery"; await cronKlosery(env, evento.scheduledTime || Date.now()).catch(() => {});
         await M.volcar(); return;
       }
@@ -3572,7 +3572,7 @@ const HANDLER = {
     finally { ctx?.waitUntil?.(M.volcar()); }
   },
   async fetchMedido(req, envBase, ctx) {
-    const env = { ...envBase, ESTADO: await almacen(envBase) };
+    const env = { ...envBase, ESTADO: await almacen(envBase), KV: envBase.ESTADO };
     const url = new URL(req.url);
     const clave = url.searchParams.get("clave");
     // Lector 805: el puente de WhatsApp (solo lectura) postea acá
@@ -3614,11 +3614,11 @@ const HANDLER = {
         const dif = real && real !== p ? [...real].findIndex((c, i) => c !== p[i]) : -1;
         return new Response(`Usuario escrito: "${u}" → ${real !== undefined ? "EXISTE ✅" : "NO existe ❌ (usuarios cargados: " + Object.keys(us).join(", ") + ")"}\n` +
           `Contraseña escrita: ${pista(p)}\n` + (real !== undefined ? `Contraseña cargada: ${pista(real)}\n→ ${real === p ? "COINCIDEN ✅ (el login debería andar)" : "NO coinciden ❌, primera diferencia en el carácter N° " + ((dif < 0 ? Math.min(real.length, p.length) : dif) + 1)}` : "") +
-          `\n\nIntentos fallidos bloqueados de tu conexión: ${(await env.ESTADO.get("loginfallo:" + (req.headers.get("cf-connecting-ip") || "x"))) || 0} de 8`,
+          `\n\nIntentos fallidos bloqueados de tu conexión: ${(await (env.KV || env.ESTADO).get("loginfallo:" + (req.headers.get("cf-connecting-ip") || "x"))) || 0} de 8`,
           { headers: { "Content-Type": "text/plain; charset=utf-8" } });
       }
       if (url.searchParams.get("desbloquear") !== null) {
-        let n = 0; for (const k of (await env.ESTADO.list({ prefix: "loginfallo:" })).keys) { await env.ESTADO.delete(k.name); n++; }
+        let n = 0; const K = env.KV || env.ESTADO; for (const k of (await K.list({ prefix: "loginfallo:" })).keys) { await K.delete(k.name); n++; }
         return new Response(`✅ Listo: desbloqueé ${n} conexión(es). Ya podés entrar al panel.`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
       }
       if (url.searchParams.get("prueba") !== null) return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Arial;padding:20px"><h3>Probar usuario y contraseña</h3><form method="post"><p><input name="u" placeholder="Usuario" autocomplete="off" style="font-size:16px;padding:8px"></p><p><input name="p" type="text" placeholder="Contraseña" autocomplete="off" style="font-size:16px;padding:8px"></p><button style="font-size:16px;padding:8px 16px">Probar</button></form>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });

@@ -608,6 +608,7 @@ export async function apiTablero(env, req, url, quien, iaJSON) {
   if (r === "pedidos") { const { apiPedidos } = await import("./pedidos.js"); return json(await apiPedidos(env, req, url, body, quien)); }
   if (r === "mensajes") { const { apiMensajes } = await import("./mensajes.js"); return json(await apiMensajes(env, req, url, body, quien)); }
   if (r === "semana") { const { apiSemana } = await import("./semana.js"); return json(await apiSemana(env, req, url, body, quien)); }
+  if (r === "contenido") { const { apiContenido } = await import("./contenido.js"); return json(await apiContenido(env, req, url, body, quien)); }
   if (r === "videos") { const { apiVideos } = await import("./produccion.js"); return json(await apiVideos(env, req, body, quien)); }
   if (r === "cotizar") { const { apiAutocot } = await import("./autocot.js"); return apiAutocot(env, req, url, iaJSON, body); }
   if (r === "mesa") { const { apiMesa } = await import("./mesa.js"); return apiMesa(env, req, url, iaJSON, body); }

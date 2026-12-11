@@ -1,0 +1,152 @@
+// ============================================================================
+// PLAN DE CONTENIDO (pestaña Agentes): qué historias, videos y carruseles hay que publicar cada día, por cuenta.
+// Se guarda en el KV propio del worker (binding ESTADO, NO en D1): si D1 se queda sin cupo, el plan sigue andando.
+// Una sola clave con todo el plan (son pocos cientos de renglones). Nada de esto va al repo, que es público.
+//  - "¿Qué historias subo hoy?" se contesta directo desde acá, sin IA (respuestaDirecta): exacto y al toque.
+//  - El agente de Redes propone y ajusta el plan en la charla (aplicarCambios con lo que devuelve la IA).
+// API: GET/POST /panel/p/api/contenido (contrato en el README).
+// ============================================================================
+const AR = 3 * 3600e3, DIA = 86400e3, CLAVE = "contenido:v1";
+export const CUENTAS = ["principal", "moda"];
+export const TIPOS = ["historia", "video", "carrusel"];
+export const NOM_CUENTA = { principal: "principal (te.importamos.arg)", moda: "moda (teimportamosmoda.arg)" };
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+export const diaAR = (ts = Date.now()) => new Date(ts - AR).toISOString().slice(0, 10);
+const sumar = (dia, n) => new Date(Date.parse(dia + "T12:00:00Z") + n * DIA).toISOString().slice(0, 10);
+export const lunesDe = (dia) => { const d = new Date(dia + "T12:00:00Z"); return sumar(dia, -((d.getUTCDay() + 6) % 7)); };
+export const nombreDia = (dia) => { const d = new Date(dia + "T12:00:00Z"); return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`; };
+const txt = (v, n = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+export const idDe = (x) => `${x.dia}|${x.cuenta}|${x.tipo}|${x.n}`;
+
+// Almacén: KV de Cloudflare (env.KV) o, si no está, la tabla kv de D1 (simulaciones)
+async function leerTodo(env) {
+  try { const v = env.KV ? await env.KV.get(CLAVE) : (await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(CLAVE).first())?.v; return JSON.parse(v || "null")?.items || []; } catch { return []; }
+}
+async function guardarTodo(env, items) {
+  const hoy = diaAR(), viejo = sumar(hoy, -60);
+  const v = JSON.stringify({ items: items.filter((x) => x.dia >= viejo).sort((a, b) => a.dia.localeCompare(b.dia) || a.cuenta.localeCompare(b.cuenta) || a.tipo.localeCompare(b.tipo) || a.n - b.n), ts: Date.now() });
+  if (env.KV) await env.KV.put(CLAVE, v);
+  else await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(CLAVE, v).run();
+}
+
+// Normaliza un renglón (de la API o de la IA). Tira error con un mensaje claro si algo no va.
+export function normalizar(x, previo = {}) {
+  const o = { ...previo };
+  const dia = txt(x.dia ?? previo.dia, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || isNaN(Date.parse(dia))) throw new Error(`dia inválido "${dia}" (AAAA-MM-DD)`);
+  const cuenta = txt(x.cuenta ?? previo.cuenta ?? "principal", 20).toLowerCase();
+  if (!CUENTAS.includes(cuenta)) throw new Error(`cuenta "${cuenta}" no va (principal o moda)`);
+  const tipo = txt(x.tipo ?? previo.tipo ?? "historia", 20).toLowerCase().replace(/s$/, "");
+  if (!TIPOS.includes(tipo)) throw new Error(`tipo "${tipo}" no va (historia, video o carrusel)`);
+  Object.assign(o, { dia, cuenta, tipo, n: Math.max(1, Math.min(20, Math.round(+(x.n ?? previo.n) || 1))) });
+  for (const [k, n] of [["tema", 160], ["detalle", 600], ["palabra", 30], ["hora", 5], ["nota", 300], ["video", 40]]) if (x[k] !== undefined) o[k] = txt(x[k], n);
+  if (o.palabra) o.palabra = o.palabra.toUpperCase();
+  if (o.hora && !/^\d{1,2}:\d{2}$/.test(o.hora)) o.hora = "";
+  if (x.estado !== undefined) { const e = txt(x.estado, 12).toLowerCase(); if (!["pendiente", "hecho"].includes(e)) throw new Error(`estado "${e}" no va (pendiente o hecho)`); o.estado = e; }
+  if (x.propuesta !== undefined) o.propuesta = !!x.propuesta;
+  o.estado = o.estado || "pendiente";
+  if (!o.tema) throw new Error(`falta el tema de ${tipo} ${o.n} del ${dia}`);
+  o.id = idDe(o);
+  return o;
+}
+
+// Aplica cambios: {dia,cuenta,tipo,n,...} crea o actualiza ese lugar; {id, borrar:true} lo saca; {id, ...} edita.
+export async function aplicarCambios(env, cambios, quien = "") {
+  const items = await leerTodo(env), porId = new Map(items.map((x) => [x.id, x])), hechos = [], errores = [];
+  for (const c of (Array.isArray(cambios) ? cambios : []).slice(0, 120)) {
+    try {
+      const previo = porId.get(c.id) || (c.dia && porId.get(idDe({ dia: c.dia, cuenta: c.cuenta || "principal", tipo: String(c.tipo || "historia").replace(/s$/, ""), n: Math.round(+c.n || 1) })));
+      if (c.borrar) { if (previo) { porId.delete(previo.id); hechos.push("borrado " + previo.id); } continue; }
+      const o = normalizar(c, previo || {});
+      if (previo && previo.id !== o.id) porId.delete(previo.id);
+      porId.set(o.id, { ...o, quien: txt(quien, 40), ts: Date.now() });
+      hechos.push((previo ? "cambiado " : "nuevo ") + o.id);
+    } catch (e) { errores.push(String(e?.message || e)); }
+  }
+  if (hechos.length) await guardarTodo(env, [...porId.values()]);
+  return { hechos, errores };
+}
+
+export async function planEntre(env, desde, hasta) {
+  return (await leerTodo(env)).filter((x) => x.dia >= desde && x.dia <= hasta);
+}
+
+// Videos de la pestaña Videos que están hechos y todavía no se publicaron (D1; si D1 no anda, se sigue sin ellos)
+async function videosParaSubir(env) {
+  try { return (await env.DB.prepare("SELECT codigo, titulo, cuenta FROM prod_videos WHERE estado='hecho' ORDER BY codigo").all()).results || []; } catch { return []; }
+}
+
+const linea = (x) => `${x.tipo === "historia" ? "Historia" : x.tipo === "video" ? "Video" : "Carrusel"} ${x.n}${x.hora ? ` (${x.hora})` : ""}: ${x.tema}${x.detalle ? ` — ${x.detalle}` : ""}${x.palabra ? ` · palabra ${x.palabra}` : ""}${x.estado === "hecho" ? " ✓ ya subida" : ""}${x.propuesta ? " (propuesta sin confirmar)" : ""}`;
+export function textoDia(items, dia) {
+  const del = items.filter((x) => x.dia === dia);
+  if (!del.length) return `${nombreDia(dia)}: nada cargado.`;
+  return `${nombreDia(dia)}:\n` + CUENTAS.filter((c) => del.some((x) => x.cuenta === c)).map((c) => `Cuenta ${NOM_CUENTA[c]}\n` + del.filter((x) => x.cuenta === c).map((x) => "· " + linea(x)).join("\n")).join("\n");
+}
+// Para el prompt de los agentes: el plan de esta semana y la que viene, con id de cada renglón
+export async function textoPlanContenido(env, hoy = diaAR()) {
+  const desde = lunesDe(hoy), hasta = sumar(desde, 13), items = await planEntre(env, desde, hasta);
+  const dias = Array.from({ length: 14 }, (_, i) => sumar(desde, i));
+  return `HOY ES ${nombreDia(hoy)} (${hoy}).\n` + (items.length ? dias.filter((d) => items.some((x) => x.dia === d)).map((d) => `${d} ${nombreDia(d)}\n` + items.filter((x) => x.dia === d).map((x) => `  [${x.id}] ${x.cuenta} · ${linea(x)}`).join("\n")).join("\n") : "El plan de contenido está vacío para esta semana y la que viene.");
+}
+
+// ---------- "¿Qué historias subo hoy?": respuesta exacta sin IA ----------
+const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const RE_PLANEAR = /\b(propon|propone|propo|sugeri|sugeris|arma|armame|planifi|organiz|cambi|move|mov[eé]|reemplaz|agreg|borra|saca|pone|ideas?|por que|porque|que te parece|mejor)/;
+export function entenderPregunta(texto, hoy = diaAR()) {
+  const t = norm(texto);
+  if (RE_PLANEAR.test(t)) return null;   // quiere planificar o cambiar algo: eso lo hace el agente
+  if (!/\b(historias?|videos?|carrusel(es)?|publico|publicar|subo|subir|toca|hay que)\b/.test(t)) return null;
+  if (!/^(que|cuales|cual|y|hoy|manana|el|la|las|los|decime|dame|pasame)\b|\?|que (historias|videos|subo|publico|toca)/.test(t)) return null;
+  let dias = null;
+  if (/\bpasado manana\b/.test(t)) dias = [sumar(hoy, 2)];
+  else if (/\bmanana\b/.test(t)) dias = [sumar(hoy, 1)];
+  else if (/\bhoy\b/.test(t)) dias = [hoy];
+  else if (/\besta semana\b|\bsemana\b/.test(t)) { const l = lunesDe(hoy); dias = Array.from({ length: 7 }, (_, i) => sumar(l, i)).filter((d) => d >= hoy); }
+  else {
+    const i = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"].findIndex((d) => new RegExp("\\b" + d + "\\b").test(t));
+    if (i >= 0) { let d = hoy; for (let k = 0; k < 7 && new Date(d + "T12:00:00Z").getUTCDay() !== i; k++) d = sumar(d, 1); dias = [d]; }
+  }
+  if (!dias) return null;
+  const tipos = TIPOS.filter((x) => new RegExp("\\b" + x).test(t));
+  const cuentas = /\bmoda\b/.test(t) ? ["moda"] : /\bprincipal\b|te\.?importamos/.test(t) ? ["principal"] : CUENTAS;
+  return { dias, tipos: tipos.length ? tipos : TIPOS, cuentas };
+}
+export async function respuestaDirecta(env, texto, hoy = diaAR()) {
+  const p = entenderPregunta(texto, hoy);
+  if (!p) return null;
+  const items = (await planEntre(env, p.dias[0], p.dias[p.dias.length - 1])).filter((x) => p.tipos.includes(x.tipo) && p.cuentas.includes(x.cuenta));
+  const que = p.tipos.length === 1 ? (p.tipos[0] === "historia" ? "historias" : p.tipos[0] === "video" ? "videos" : "carruseles") : "publicaciones";
+  const partes = p.dias.map((d) => {
+    const del = items.filter((x) => x.dia === d);
+    if (!del.length) return `${nombreDia(d)}: no hay ${que} cargadas en el plan.`;
+    const falta = del.filter((x) => x.estado !== "hecho"), ya = del.length - falta.length;
+    return `${nombreDia(d)}${falta.length ? `, hay que subir ${falta.length}` : ", ya está todo subido"}${ya && falta.length ? ` (${ya} ya subidas)` : ""}:\n` +
+      CUENTAS.filter((c) => del.some((x) => x.cuenta === c)).map((c) => `Cuenta ${NOM_CUENTA[c]}\n` + del.filter((x) => x.cuenta === c).map((x) => "· " + linea(x)).join("\n")).join("\n");
+  });
+  let extra = "";
+  if (p.tipos.includes("video") && p.dias[0] === hoy) {
+    const v = (await videosParaSubir(env)).filter((x) => p.cuentas.includes(x.cuenta));
+    if (v.length) extra = `\n\nVideos terminados que todavía no se publicaron (pestañas Videos): ${v.map((x) => `${x.codigo}${x.titulo ? " · " + x.titulo : ""} (${x.cuenta})`).join(", ")}.`;
+  }
+  const vacio = !items.length;
+  return { respuesta: partes.join("\n\n") + extra + (vacio ? `\n\nSi querés, pedile al agente de Redes: "proponeme las ${que} de esta semana".` : ""), directa: true };
+}
+
+// ---------- API ----------
+export async function apiContenido(env, req, url, body, quien) {
+  const hoy = diaAR();
+  if (req.method !== "POST") {
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("desde") || "") ? url.searchParams.get("desde") : lunesDe(hoy);
+    const hasta = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("hasta") || "") ? url.searchParams.get("hasta") : sumar(desde, 6);
+    return { hoy, desde, hasta, items: await planEntre(env, desde, hasta), videos: await videosParaSubir(env) };
+  }
+  const b = body || {}, a = txt(b.accion, 20);
+  if (a === "guardar") { const r = await aplicarCambios(env, Array.isArray(b.items) ? b.items : [b], quien); return { ok: !r.errores.length, ...r }; }
+  if (a === "estado") { const r = await aplicarCambios(env, [{ id: b.id, estado: b.estado }], quien); return { ok: !r.errores.length, ...r }; }
+  if (a === "borrar") { const r = await aplicarCambios(env, [{ id: b.id, borrar: true }], quien); return { ok: true, ...r }; }
+  if (a === "confirmar") {   // la propuesta de una semana pasa a ser el plan
+    const l = lunesDe(/^\d{4}-\d{2}-\d{2}$/.test(b.semana || "") ? b.semana : hoy), items = await planEntre(env, l, sumar(l, 6));
+    const r = await aplicarCambios(env, items.filter((x) => x.propuesta).map((x) => ({ id: x.id, propuesta: false })), quien); return { ok: true, ...r };
+  }
+  return { ok: false, error: `accion desconocida "${a}" (guardar, estado, borrar o confirmar)` };
+}

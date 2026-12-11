@@ -977,6 +977,14 @@ export async function preguntarMesa(env, iaJSON, pregunta, agente = "mesa") {
   await prepararMesa(env);
   const q = corto(pregunta, 1000); if (!q) return { error: "falta la pregunta" };
   const A = QUIEN[agente] ? agente : "mesa", Q = QUIEN[A];
+  const C = await import("./contenido.js");
+  // "¿Qué historias subo hoy?": se contesta exacto desde el plan de contenido, sin IA
+  const directa = await C.respuestaDirecta(env, q).catch(() => null);
+  if (directa) {
+    await env.DB.batch([env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now(), "u", q, A), env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now() + 1, "a", directa.respuesta, A)]).catch(() => {});
+    return { respuesta: directa.respuesta, agente: A, entendi: "", consultas: ["plan de contenido"], seguir: ["¿Qué historias subo mañana?", "Proponeme las historias de la semana que viene"], plan: true };
+  }
+  const planTxt = await C.textoPlanContenido(env).catch(() => "no pude leer el plan de contenido");
   const est = await estadoMesa(env);
   let h = null; try { h = JSON.parse((await kvGet(env, "mesa_hechos")) || "null"); } catch {}
   if (!h || Date.now() - (h.generado || 0) > 6 * H) { h = await hechos(env); await kvPut(env, "mesa_hechos", JSON.stringify(h).slice(0, 180000)); }
@@ -1008,6 +1016,9 @@ SI PIDE UNA LISTA (cuáles son, pasame los números, quiénes): dale la lista CO
 Las ventas "sin confirmar" son posibles ventas: nunca las cuentes como hechas; decí que falta que él las confirme.
 CÓMO CONTESTAR: primero la respuesta directa en 1 o 2 líneas; después la evidencia (números, nombres, fechas de los datos de abajo); después qué harías y quién. Contestá también las sub-preguntas de "LO QUE ENTENDIMOS" aunque él no las haya escrito. Si te falta un dato para afirmar algo, decí cuál y cómo medirlo. Si no estás de acuerdo con lo que plantea, decilo con el dato. Texto plano, sin asteriscos ni títulos con numerales.
 Si te pide que cambies algo (una decisión, una regla, dejar de hacer algo), guardalo en "guardar" como decisión. Si propone probar algo medible, ponelo en "hipotesis" (métrica de la lista, meta numérica). Si te corrige un análisis, guardá la corrección como aprendizaje y no repitas el error.
+PLAN DE CONTENIDO (lo que hay que publicar cada día en la cuenta principal te.importamos.arg y en la de moda teimportamosmoda.arg; Manuel lo ve en el panel):
+${planTxt}
+Si Manuel pregunta qué hay que subir, contestá EXACTO con este plan (día, cuenta, número de historia, tema, palabra), sin agregar nada que no esté. Si te pide proponer, armar o ajustar historias, videos o carruseles (de un día, una semana o un mes), devolvé en "plan" los renglones a crear o cambiar y mostralos en la respuesta día por día, un renglón por publicación. Cada renglón: {"dia":"AAAA-MM-DD","cuenta":"principal|moda","tipo":"historia|video|carrusel","n":número de orden en ese día,"tema":"qué se muestra, concreto","detalle":"cómo (opcional)","palabra":"palabra que tiene que escribir la gente (opcional)","hora":"HH:MM (opcional)","propuesta":true}. Lo que proponés va con "propuesta":true; cuando Manuel lo aprueba ("dale", "va", "confirmado") mandá esos mismos renglones con "propuesta":false. Para cambiar uno existente usá su mismo dia, cuenta, tipo y n (o su "id" de corchetes); para sacarlo {"id":"...","borrar":true}; si dice que ya lo subió {"id":"...","estado":"hecho"}. Seguí la estructura que ya tiene el plan (qué número de historia es producto o cupo y cuál es video de confianza) y basá cada propuesta en datos: productos que más se piden, cupos que trajeron consultas, formatos que funcionaron. Fechas siempre desde hoy en adelante. Si no pidió planificar, "plan" va vacío.
 ${MANUAL.comun}
 ${A === "mesa" ? "" : MANUAL[A] + "\n"}${REGLAS}
 INFORMES DE HOY: ${JSON.stringify(informes)}
@@ -1016,12 +1027,15 @@ HECHOS:
 ${textoHechos(h, partes)}
 ${datos.length ? "DATOS BUSCADOS PARA ESTA PREGUNTA:\n" + datos.join("\n\n") + "\n" : ""}${charla ? "CHARLA RECIENTE:\n" + charla + "\n" : ""}LO QUE ENTENDIMOS DE SU MENSAJE: ${entendi || "(tomalo literal)"}
 MANUEL: ${q}
-Respondé SOLO JSON: {"respuesta":"texto, con saltos de línea (\\n) entre ideas y un renglón por elemento en las listas","guardar":[{"tipo":"decision|preferencia|aprendizaje","texto":"máximo 250 caracteres"}],"hipotesis":[{"texto":"","accion":"","metrica":"","meta":número,"dias":7}],"seguir":["hasta 2 preguntas cortas que le convendría hacerte después"]}`, { prioridad: true }).catch(() => null);
-  const respuesta = r?.respuesta ? String(r.respuesta).replace(/\*\*/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 9000) : "No pude responder ahora (la IA no tiene cupo). Probá en un rato.";
+Respondé SOLO JSON: {"respuesta":"texto, con saltos de línea (\\n) entre ideas y un renglón por elemento en las listas","guardar":[{"tipo":"decision|preferencia|aprendizaje","texto":"máximo 250 caracteres"}],"hipotesis":[{"texto":"","accion":"","metrica":"","meta":número,"dias":7}],"seguir":["hasta 2 preguntas cortas que le convendría hacerte después"],"plan":[]}`, { prioridad: true }).catch(() => null);
+  let cambiosPlan = null;
+  if (Array.isArray(r?.plan) && r.plan.length) cambiosPlan = await C.aplicarCambios(env, r.plan, "agente " + A).catch((e) => ({ hechos: [], errores: [String(e?.message || e)] }));
+  let respuesta = r?.respuesta ? String(r.respuesta).replace(/\*\*/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 9000) : "No pude responder ahora (la IA no tiene cupo). Probá en un rato.";
+  if (cambiosPlan) respuesta += `\n\n${cambiosPlan.hechos.length ? `Plan de contenido: ${cambiosPlan.hechos.length} cambios guardados (lo ves en "Lo que hay que publicar").` : ""}${cambiosPlan.errores.length ? ` No pude guardar ${cambiosPlan.errores.length}: ${cambiosPlan.errores.slice(0, 3).join("; ")}.` : ""}`;
   await env.DB.batch([env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now(), "u", q, A), env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now() + 1, "a", respuesta, A)]);
   for (const g of (r?.guardar || []).slice(0, 3)) if (g?.texto) await env.DB.prepare("INSERT INTO ag_mem (ts, tipo, texto) VALUES (?,?,?)").bind(Date.now(), ["decision", "preferencia", "aprendizaje"].includes(g.tipo) ? g.tipo : "aprendizaje", corto(g.texto, 250)).run().catch(() => {});
   if (r?.hipotesis?.length) await crearHipotesis(env, h, "manuel", r.hipotesis);
-  return { respuesta, agente: A, entendi: r?.respuesta ? entendi : "", consultas: pedidas.map((c) => c.tipo + (c.q ? ": " + corto(c.q, 40) : "")), seguir: (Array.isArray(r?.seguir) ? r.seguir : []).slice(0, 2).map((x) => corto(x, 140)).filter(Boolean) };
+  return { respuesta, agente: A, plan: !!cambiosPlan?.hechos.length, entendi: r?.respuesta ? entendi : "", consultas: pedidas.map((c) => c.tipo + (c.q ? ": " + corto(c.q, 40) : "")), seguir: (Array.isArray(r?.seguir) ? r.seguir : []).slice(0, 2).map((x) => corto(x, 140)).filter(Boolean) };
 }
 export async function apiMesa(env, req, url, iaJSON, body = null) {
   await prepararMesa(env);
