@@ -142,6 +142,16 @@ export async function respuestaDirecta(env, texto, hoy = diaAR()) {
   return { respuesta: partes.join("\n\n") + extra + (vacio ? `\n\nSi querés, pedile al agente de Redes: "proponeme ${las} ${que} de esta semana".` : ""), directa: true };
 }
 
+// "Dale" / "confirmado" con una propuesta pendiente: se confirma toda la propuesta de hoy en adelante, sin IA
+export async function confirmarSiAprueba(env, texto, hoy = diaAR()) {
+  const t = norm(texto).replace(/[!.¡ ]+$/g, "").trim();
+  if (!/^(dale|va|ok|okey|si|listo|perfecto|de una|confirmo|confirmado|confirmada|aprobado|aprobada|apruebo|me gusta)( (la propuesta|el plan|todo|asi))?$/.test(t)) return null;
+  const prop = (await planEntre(env, hoy, sumar(hoy, 62))).filter((x) => x.propuesta);
+  if (!prop.length) return null;
+  await aplicarCambios(env, prop.map((x) => ({ id: x.id, propuesta: false })), "manuel");
+  const dias = [...new Set(prop.map((x) => x.dia))];
+  return { respuesta: `Listo, confirmé la propuesta: ${prop.length} publicaciones entre el ${nombreDia(dias[0])} y el ${nombreDia(dias[dias.length - 1])}. Ya son el plan; las ves en "Lo que hay que publicar" y te las digo cuando preguntes qué subir.` };
+}
 // ---------- API ----------
 export async function apiContenido(env, req, url, body, quien) {
   const hoy = diaAR();

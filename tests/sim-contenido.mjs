@@ -41,3 +41,12 @@ chk("bloque en Agentes", html.includes('id="cont"') && html.indexOf('id="cont"')
 const mesa = fs.readFileSync("src/mesa.js", "utf8");
 chk("mesa contesta directo y aplica el plan", mesa.includes("C.respuestaDirecta(env, q)") && mesa.includes("C.aplicarCambios(env, r.plan"));
 console.log(`sim-contenido: ${ok} ok, ${mal} fallas`);
+// "dale" confirma la propuesta sin IA
+const { confirmarSiAprueba, pideCambioPlan } = await import("../cotizador/src/contenido.js");
+await aplicarCambios(env, [{ dia: "2026-12-16", tipo: "historia", n: 2, tema: "Perfumes", propuesta: true }]);
+chk("charla común no confirma", (await confirmarSiAprueba(env, "dale, y qué pasó con las ventas?", HOY)) === null);
+const cf = await confirmarSiAprueba(env, "Dale!", HOY);
+chk("dale confirma", cf && /confirmé la propuesta: 1/.test(cf.respuesta) && (await apiContenido(env, req("GET"), url("?desde=2026-12-14&hasta=2026-12-20"), {}, "m")).items.every((x) => !x.propuesta));
+chk("sin propuesta, dale no hace nada", (await confirmarSiAprueba(env, "dale", HOY)) === null);
+chk("detecta pedido de cambio", pideCambioPlan("sacale los horarios a las historias de la semana que viene") && pideCambioPlan("qué historias me proponés subir esta semana cada día?") && !pideCambioPlan("qué historias subo hoy") && !pideCambioPlan("por qué bajaron las ventas"));
+console.log(`sim-contenido (2): ${ok} ok, ${mal} fallas`);

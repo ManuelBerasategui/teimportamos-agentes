@@ -979,7 +979,7 @@ export async function preguntarMesa(env, iaJSON, pregunta, agente = "mesa") {
   const A = QUIEN[agente] ? agente : "mesa", Q = QUIEN[A];
   const C = await import("./contenido.js");
   // "¿Qué historias subo hoy?": se contesta exacto desde el plan de contenido, sin IA
-  const directa = await C.respuestaDirecta(env, q).catch(() => null);
+  const directa = (await C.confirmarSiAprueba(env, q).catch(() => null)) || (await C.respuestaDirecta(env, q).catch(() => null));
   if (directa) {
     await env.DB.batch([env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now(), "u", q, A), env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now() + 1, "a", directa.respuesta, A)]).catch(() => {});
     return { respuesta: directa.respuesta, agente: A, entendi: "", consultas: ["plan de contenido"], seguir: ["¿Qué historias subo mañana?", "Proponeme las historias de la semana que viene"], plan: true };
@@ -990,6 +990,25 @@ export async function preguntarMesa(env, iaJSON, pregunta, agente = "mesa") {
   if (!h || Date.now() - (h.generado || 0) > 6 * H) { h = await hechos(env); await kvPut(env, "mesa_hechos", JSON.stringify(h).slice(0, 180000)); }
   const charla = est.chat.slice(-8).map((m) => `${m.rol === "u" ? "MANUEL" : (AGENTES[m.agente] || "MESA").toUpperCase()}: ${corto(m.texto, 400)}`).join("\n");
   const lectura = corto(est.informes.integrador?.datos?.lectura, 500);
+
+  // Proponer o ajustar el plan de contenido: llamada propia y corta (en el pedido grande la IA a veces no devolvía los cambios)
+  if (C.pideCambioPlan(q)) {
+    const p = await iaJSON(env, `PLAN DE CONTENIDO de ${NEGOCIO}. Sos el agente de REDES. Manuel te pide proponer o ajustar qué se publica cada día (historias, videos, carruseles) en la cuenta principal (te.importamos.arg) o la de moda (teimportamosmoda.arg).
+PLAN ACTUAL (cada renglón con su id entre corchetes):
+${planTxt}
+${charla ? "CHARLA RECIENTE:\n" + charla + "\n" : ""}DATOS PARA ELEGIR (qué se pide, qué funcionó):
+${corto(textoHechos(h, ["redes", "productos"]), 6000)}
+MANUEL: ${q}
+Reglas: cambiá SOLO lo que pidió. Para proponer días nuevos, un renglón por publicación: {"dia":"AAAA-MM-DD","cuenta":"principal|moda","tipo":"historia|video|carrusel","n":orden en el día,"tema":"concreto","detalle":"opcional","palabra":"opcional","propuesta":true}, siguiendo la estructura que ya tiene el plan y con fechas desde hoy. Para cambiar uno existente: {"id":"...", solo los campos que cambian}; para borrar un dato mandalo vacío ({"id":"...","hora":""}); para sacar un renglón {"id":"...","borrar":true}; si ya lo subió {"id":"...","estado":"hecho"}; si aprueba la propuesta ("dale", "confirmado") {"id":"...","propuesta":false} para cada uno. No inventes horarios si no los pidió.
+Respondé SOLO JSON: {"plan":[...],"porque":"2 a 4 líneas: por qué estas elecciones, con el dato que las respalda (vacío si solo fue un ajuste mecánico)"}`, { prioridad: true }).catch(() => null);
+    const cambios = Array.isArray(p?.plan) ? p.plan : [];
+    const res = cambios.length ? await C.aplicarCambios(env, cambios, "agente " + A).catch((e) => ({ hechos: [], errores: [String(e?.message || e)] })) : { hechos: [], errores: [] };
+    const lista = res.hechos.length ? await C.textoCambios(env, cambios).catch(() => "") : "";
+    const respuesta = !p ? "No pude armar el plan ahora (la IA no tiene cupo). Probá en un rato." : !res.hechos.length ? `No se guardó ningún cambio en el plan.${res.errores.length ? " " + res.errores.slice(0, 3).join("; ") + "." : ""} Pedímelo más concreto (qué día y qué historia) o editalo en "Lo que hay que publicar".`
+      : `${p.porque ? corto(p.porque, 900) + "\n\n" : ""}${lista}\n\n${res.hechos.length} cambios guardados en "Lo que hay que publicar".${cambios.some((c) => c.propuesta) ? ' Quedan como propuesta: decime qué cambiar, o "dale" para confirmarla.' : ""}${res.errores.length ? ` No pude guardar ${res.errores.length}: ${res.errores.slice(0, 3).join("; ")}.` : ""}`;
+    await env.DB.batch([env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now(), "u", q, A), env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now() + 1, "a", respuesta, A)]).catch(() => {});
+    return { respuesta, agente: A, plan: res.hechos.length > 0, entendi: "", consultas: ["plan de contenido"], seguir: [] };
+  }
 
   // Paso 1: entender y pedir datos
   const plan = await iaJSON(env, `PREPARÁS LA RESPUESTA de ${Q.nombre} de ${NEGOCIO}
