@@ -48,6 +48,12 @@ const chatGeneral = async (env) => env.TELEGRAM_CHAT || (await kvGet(env, "teleg
 const chatDe = (env, quien) => (quien ? kvGet(env, "telegram_chat:" + quien) : null);
 const conectados = async (env) => [await chatGeneral(env), ...(await todas(env, "SELECT v FROM kv WHERE k>='telegram_chat:' AND k<'telegram_chat;'").catch(() => [])).map((x) => x.v)];
 
+// El aviso del domingo y la pregunta del anuncio le llegan a la misma persona: la que tocó "Que me avise a mí"
+export async function avisarResponsable(env, texto) {
+  const r = await kvGet(env, "anu_responsable"), chat = (await chatDe(env, r)) || (await chatGeneral(env));
+  return (await mandar(env, [chat], texto)) > 0;
+}
+
 export async function cronAnuncios(env, ts = Date.now(), base = "") {
   const d = new Date(ts - AR), h = d.getUTCHours(), dia = diaAR(ts);
   if (env.ANUNCIOS === "0" || d.getUTCMinutes() % 10 || h < 10 || h > 21 || !tocaHoy(dia)) return "";

@@ -100,6 +100,10 @@ await api({ accion: "probar", que: "Prueba que se cancela", rasgo: "foto" }); v 
 chk("cancelar libera sin dejar conclusión", v.ok && !v.prueba && v.cerradas.length === 2);
 chk("ruta del panel", (await (await apiTablero(env, { method: "GET" }, new URL("https://x/panel/p/api/mensajes?d=60"), "felipe")).json()).dias === 60);
 
+msg("g1@g.us", 1, "Llegó el cupo de [mes]. Detrás de escena: hoy estuvimos con fábricas. ¿Cuánto tarda? Entre [N] y [N] días", T + 2 * D);
+msg("c9", 0, "hola, cuanto tarda en llegar desde las fabricas?", T + 2 * D + H);
+v = await X.verMensajes(env);
+chk("una plantilla sin completar no cuenta como mensaje ni se lleva consultas", !v.mensajes.some((x) => /\[mes\]/.test(x.texto)) && !v.mensajes.some((x) => x.quienes.some((q) => q.conv === "c9")));
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k0 = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k0, src.lastIndexOf("`;")) + "`");
 for (const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(s[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }
 chk("pestaña Mensajes", html.includes('data-v="msj">Mensajes') && html.includes('id="v-msj"'));

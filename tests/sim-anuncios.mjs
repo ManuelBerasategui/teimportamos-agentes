@@ -81,7 +81,8 @@ chk("entra en el informe del domingo", (await medirSemana(env, semana, ar(T4, 12
 chk("antes de existir es sin dato, no cero", (await medirSemana(env, mas(semana, -14))).valores.anuncios === null);
 chk("ruta del panel", (await (await apiTablero(env, { method: "GET" }, new URL("https://x/panel/p/api/anuncios"), "felipe")).json()).yo === "felipe");
 chk("sin Telegram no rompe", (await A.cronAnuncios({ DB: env.DB }, ar(mas(T4, 2), 10))) === "preguntó");
-const w = fs.readFileSync("src/worker.js", "utf8"); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios \}/.test(w));
+tg = []; await A.avisarResponsable(env, "Informe listo"); chk("el aviso del domingo va a la persona responsable", tg.length === 1 && tg[0].chat_id === "200");
+const w = fs.readFileSync("src/worker.js", "utf8"); chk("el domingo avisa a la persona responsable", /cronSemana\(env, evento\.scheduledTime \|\| Date\.now\(\), avisarResponsable,/.test(w)); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios, avisarResponsable \}/.test(w));
 
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k0 = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k0, src.lastIndexOf("`;")) + "`");
 for (const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(s[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }

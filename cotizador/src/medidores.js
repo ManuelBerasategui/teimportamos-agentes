@@ -114,13 +114,15 @@ Respondé SOLO JSON: {"r":[{"n":1,"espera":true}]}`).catch(() => null);
 
 // ---------- Mensajes a los grupos ----------
 const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos fotos foto pedir lista listas modelos modelo color colores pasar saber tenes tienes necesito necesitaba antes catalogo estaba buscar cuantas cuantos cuanto hacer primero puedo tengo vender venden venta revender local estoy queria importar mensaje nada como estan chicos algo otro otra tambien pensar interesa grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo".split(" "));
+const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos fotos foto pedir lista listas modelos modelo color colores pasar saber tenes tienes necesito necesitaba antes catalogo estaba buscar cuantas cuantos cuanto hacer primero puedo tengo vender venden venta revender local estoy queria importar mensaje nada como estan chicos algo otro otra tambien pensar interesa grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo cotizar cotizo cotizacion cotizaciones cotizamos fabrica fabricas aduana traer traemos costo costos negocio mercaderia proveedor proveedores comprar compramos compra llega llegan llego minimo dias tiempo importador importadora".split(" "));
 const claves = (t) => new Set(norm(t).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMUNES.has(w)));
 const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
 
 // "(image) texto" o "(image)" solo: así guarda el lector las fotos y los archivos
 const RE_MEDIA = /^\((image|video|gif|document|archivo|audio|ptt|sticker|ubicación|contacto)\)\s*/i;
-const JUNTO = 5 * 60e3;   // una foto mandada aparte hasta 5 minutos antes o después del texto es parte de ese mensaje
+const JUNTO = 5 * 60e3;
+// "Llegó el cupo de [mes]": una plantilla pegada sin completar no es una oferta y se lleva las consultas de otros mensajes
+export const esPlantilla = (t) => /\[[^\]\n]{1,40}\]/.test(String(t || ""));   // una foto mandada aparte hasta 5 minutos antes o después del texto es parte de ese mensaje
 
 // Junta cada mensaje nuestro a los grupos con quienes escribieron por privado después. La usan Medidores y mensajes.js
 export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 20000, excluidos = [] } = {}) {
@@ -142,7 +144,7 @@ export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 2
   const pegar = (m, x) => { x.foto = true; porStanza.set(stanza(m.id), x); };
   for (const m of crudos) {
     const g = m.nombre || "Grupo sin nombre"; todosLosGrupos.set(g, (todosLosGrupos.get(g) || 0) + 1);
-    if (fuera.has(g)) continue;
+    if (fuera.has(g) || esPlantilla(m.texto)) continue;
     const tipo = RE_MEDIA.exec(String(m.texto || ""))?.[1]?.toLowerCase(), texto = String(m.texto || "").replace(RE_MEDIA, "").trim(), media = /^(image|video|gif|document|archivo)$/.test(tipo || "");
     if (!texto && media) {
       const u = ultimo.get(m.conv);
