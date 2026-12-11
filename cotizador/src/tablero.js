@@ -604,6 +604,7 @@ export async function apiTablero(env, req, url, quien, iaJSON) {
   }
   if (r === "lineas") return json({ lineas: LINEAS });
   if (r.startsWith("med/")) { const { apiMedidores } = await import("./medidores.js"); return json(await apiMedidores(env, r.slice(4), url, body)); }
+  if (r === "semana") { const { apiSemana } = await import("./semana.js"); return json(await apiSemana(env, req, url, body, quien)); }
   if (r === "videos") { const { apiVideos } = await import("./produccion.js"); return json(await apiVideos(env, req, body, quien)); }
   if (r === "cotizar") { const { apiAutocot } = await import("./autocot.js"); return apiAutocot(env, req, url, iaJSON, body); }
   if (r === "mesa") { const { apiMesa } = await import("./mesa.js"); return apiMesa(env, req, url, iaJSON, body); }

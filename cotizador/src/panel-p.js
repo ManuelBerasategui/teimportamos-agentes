@@ -70,9 +70,13 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 #v-vid .eq{margin-bottom:12px}#v-vid .eq .card{cursor:pointer}#v-vid .eq .card.on{outline:2px solid var(--ac)}#v-vid .vv{border-left:4px solid var(--k,var(--li))}#v-vid .vv[data-e="pendiente"]{--k:var(--warn)}#v-vid .vv[data-e="hecho"]{--k:#1c7ed6}#v-vid .vv[data-e="publicado"]{--k:var(--ok)}
 #v-vid .vv .top b{font-size:16px}#v-vid .est-t{color:#fff;background:var(--k)}#v-vid .arch{font:12.5px ui-monospace,Consolas,monospace;color:var(--mu);word-break:break-all;cursor:pointer;margin-top:6px}#v-vid .arch:hover{color:var(--ac)}#v-vid .dat{margin-top:6px;font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap}#v-vid .acc select{width:auto;padding:5px 9px;font-size:13px}
 #vidForm label{font-size:13px;color:var(--mu);display:block;margin:0 0 3px}#vidForm .chk{display:flex;gap:14px;align-items:center;padding-top:22px}#vidForm .chk label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--tx)}#vidForm .chk input{width:auto}
+#v-sem [hidden]{display:none}@media (max-width:560px){#v-sem th:nth-child(3),#v-sem td:nth-child(3){display:none}#v-sem .tw td:last-child{width:100px}#v-sem th,#v-sem td{padding:8px 7px;white-space:normal}#v-sem .tw td:first-child{min-width:96px}#v-sem .tw td input{width:78px}}
+#v-sem h3{margin:18px 0 8px;font-size:16px}#v-sem td{vertical-align:top;font-variant-numeric:tabular-nums}#v-sem td:first-child{white-space:normal;min-width:150px}#v-sem td:last-child{white-space:normal;width:210px}#v-sem td input{width:110px;text-align:right;padding:6px 9px}#v-sem>div>p{margin:0 0 10px;max-width:70ch}
+.semc{font-size:12.5px;font-weight:600;color:var(--mu)}.semc.si{color:var(--ok)}.semc.no{color:var(--bad)}.semp{border:0;background:none;color:var(--ac);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:4px 0;text-decoration:underline}
+.semq{display:flex;gap:10px;align-items:flex-start;padding:7px 0;cursor:pointer}.semq input{width:auto;margin-top:5px}#semAna label{font-size:13.5px;font-weight:600;display:block;margin:12px 0 4px}#semVid ul{padding-left:0;list-style:none}#semVid li{margin-top:8px}#semVid a{color:var(--ac)}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
-<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
+<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="sem">Semana</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
 <a class="b p web" href="/panel/web" title="Visitas, búsquedas, categorías y clics a WhatsApp de la página (PostHog)">📈 ESTADÍSTICAS WEB</a><a class="viejo" href="/panel/viejo">panel viejo</a></div></header>
 <div id="lectorCaido" class="lector-caido" hidden></div>
 <main>
@@ -130,6 +134,24 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
  <div class="card"><div class="fila"><input id="lNom" placeholder="Nombre (ej. historia cupo noviembre)"><select id="lCan"></select></div>
  <input id="lTxt" placeholder="Mensaje que le aparece escrito al cliente (opcional)"><div class="acc"><button class="b p" id="lCrear">Crear link</button></div><div id="lNuevo"></div></div>
  <div id="lLista"></div>
+</section>
+<section id="v-sem" hidden>
+ <div class="card"><div class="top"><b>Informe del domingo</b><select id="semSel" style="width:auto;margin-left:auto"></select><button class="b" id="semArmar">Armar informe</button></div><div class="mu" id="semEst">Cargando…</div></div>
+ <div id="semCuerpo" hidden>
+  <div id="semAvisos"></div>
+  <h2>Cómo fue la semana y metas</h2><p class="mu">La meta propuesta es una cuenta: un paso más si se llegó, la misma si no. La que vale es la que escribís vos.</p><div id="semNum"></div>
+  <h2>Videos contra lo normal</h2><p class="mu">"x2" es el doble de la mediana de 60 días de esa red. Los que tienen menos de 2 días todavía están sumando.</p><div class="tri" id="semVid"></div>
+  <h2>Lo más pedido por WhatsApp</h2><p class="mu">Personas distintas que pidieron algo parecido. Marcá los que conviene sacar como cupo de importación.</p><div class="card" id="semPed"></div>
+  <h2>Tu análisis</h2>
+  <div class="card" id="semAna">
+   <div class="nota" id="semAcord" hidden></div>
+   <label>Qué funcionó y por qué</label><textarea id="semSi" rows="3" placeholder="Qué dato lo muestra y qué creés que lo explica"></textarea>
+   <label>Qué no funcionó y por qué</label><textarea id="semNo" rows="3" placeholder="Qué dato lo muestra y qué creés que lo explica"></textarea>
+   <label>Qué se hace esta semana</label><div id="semAcc"></div><button class="b" id="semMas">+ Otra acción</button>
+   <div class="acc" id="semBot"><button class="b p" id="semAprobar">Aprobar informe</button><button class="b" id="semGuardar">Guardar borrador</button></div>
+   <div class="acc" id="semBot2" hidden><button class="b p" id="semCopiar">Copiar para WhatsApp</button><button class="b" id="semReabrir">Corregir</button></div>
+  </div>
+ </div>
 </section>
 <section id="v-med" hidden>
  <div class="seg" id="medPer"><button data-d="1">24 h</button><button data-d="7" class="on">7 días</button><button data-d="30">30 días</button></div>
@@ -212,7 +234,7 @@ function ver(v) {
   [].forEach.call(document.querySelectorAll("#tabs button"), function (x) { x.classList.toggle("on", x.dataset.v === v); });
   [].forEach.call(document.querySelectorAll("main section"), function (s) { s.hidden = s.id !== "v-" + (/^vid/.test(v) ? "vid" : v); });
   history.replaceState(null, "", "#" + v);
-  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
+  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "sem") cargarSem(SEM_S); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
 }
 
 // ---- Lo que dicen los datos (el agente lo arma una vez por día; se puede actualizar)
@@ -718,6 +740,64 @@ function cargarRen() { api("med/rendimiento?d=" + (MED_D < 7 ? 7 : MED_D)).then(
 }).catch(function () { $("#medRen").textContent = "No pude leer el rendimiento."; }); }
 function cargarMed() { cargarResp(); cargarPub(); cargarGru(); cargarRen(); }
 $("#medPer").addEventListener("click", function (e) { var b = e.target.closest("[data-d]"); if (!b) return; MED_D = +b.dataset.d; [].forEach.call($("#medPer").children, function (x) { x.classList.toggle("on", x === b); }); cargarResp(); cargarGru(); cargarRen(); });
+// ---- Informe del domingo (semana.js): el código mide y propone; la persona pone las metas, escribe el análisis y aprueba
+var SEM = null, SEM_S = "", SEM_SUCIO = false;
+function semDia(s) { return s.slice(8) + "/" + s.slice(5, 7); }
+function semRango(s) { var d = new Date(Date.parse(s + "T12:00:00Z") + 6 * 864e5).toISOString().slice(0, 10); return semDia(s) + " al " + semDia(d); }
+function semVal(k, v) { var i = SEM.indicadores[k]; if (v == null) return null; if (i.unidad === "min") return v >= 60 ? dur(Math.round(v)) : v + " min"; return Number(v).toLocaleString("es-AR") + (i.unidad ? " " + i.unidad : ""); }
+function semPorDia(k, v) { var i = SEM.indicadores[k]; if (v === "" || v == null || !i.total) return ""; var n = function (x) { return x.toLocaleString("es-AR", { maximumFractionDigits: 1 }); }; return n(v / 7) + " por día · " + Math.round(v / 7 * 30).toLocaleString("es-AR") + " por mes"; }
+function semAccion(x) { return '<div class="fila semA"><input data-q placeholder="Qué se hace" style="grid-column:span 2" value="' + esc(x && x.que) + '"><input data-p placeholder="Quién" value="' + esc(x && x.quien) + '"></div>'; }
+function cargarSem(s) { $("#semEst").textContent = "Cargando…"; api("semana" + (s ? "?s=" + s : "")).then(pintarSem).catch(function () { $("#semEst").textContent = "No pude leer el informe. Probá de nuevo."; }); }
+function pintarSem(d) {
+  if (d.error && !d.indicadores) { $("#semEst").textContent = d.error; return; }
+  SEM = d; SEM_S = d.semana; SEM_SUCIO = false;
+  var l = d.semanas.slice(); if (!l.some(function (x) { return x.semana === d.cerrada; })) l.unshift({ semana: d.cerrada, estado: "sin armar" });
+  $("#semSel").innerHTML = l.map(function (x) { return '<option value="' + x.semana + '"' + (x.semana === d.semana ? " selected" : "") + ">" + semRango(x.semana) + " · " + x.estado + "</option>"; }).join("");
+  var f = d.informe, ok = !!f && f.estado === "aprobado";
+  $("#semCuerpo").hidden = !f; $("#semArmar").hidden = ok; $("#semArmar").textContent = f ? "Volver a medir" : "Armar informe"; $("#semArmar").className = f ? "b" : "b p";
+  if (!f) { $("#semEst").textContent = "Todavía no se armó el informe de esta semana. Se arma solo los domingos a las 9, o ahora con el botón."; return; }
+  $("#semEst").textContent = ok ? "Aprobado por " + (f.quien || "el equipo") + " el " + fechaHoraM(f.aprobado_ts) + " · los agentes ya lo tienen en cuenta." : "Borrador medido el " + fechaHoraM(f.medido_ts) + " · falta tu análisis: las metas no valen hasta que lo apruebes.";
+  $("#semAvisos").innerHTML = f.avisos.map(function (a) { return '<div class="nota">' + esc(a) + "</div>"; }).join("") + (f.fotoAntes ? "" : '<div class="nota">La semana anterior no tiene informe: se midió ahora, con videos que tuvieron 7 días más para sumar. La comparación de alcance y vistas es orientativa.</div>');
+  var g = "", filas = [], html = "";
+  var cerrar = function () { if (filas.length) html += "<h3>" + g + "</h3>" + tablaM(["", "Esta semana", "Anterior", "Meta que había", "Meta nueva"], filas); filas = []; };
+  f.filas.forEach(function (x) { var i = d.indicadores[x.k], p = f.propuestas[x.k], m = f.metas[x.k];
+    if (i.grupo !== g) { cerrar(); g = i.grupo; }
+    var bien = x.cambio == null || !x.cambio ? null : (x.cambio > 0) === (i.mejor === "sube");
+    filas.push([esc(i.que), x.valor == null ? '<span class="mu">sin dato</span>' : "<b>" + semVal(x.k, x.valor) + "</b>" + (x.cambio == null ? "" : '<div class="semc ' + (bien == null ? "" : bien ? "si" : "no") + '">' + (x.cambio > 0 ? "+" : "") + x.cambio + "%</div>"),
+      semVal(x.k, x.antes), x.meta == null ? null : semVal(x.k, x.meta) + (x.cumplida == null ? "" : '<div class="semc ' + (x.cumplida ? 'si">se llegó' : 'no">no se llegó') + "</div>"),
+      ok ? (m == null ? null : "<b>" + semVal(x.k, m) + '</b><div class="mu">' + semPorDia(x.k, m) + "</div>")
+        : '<input type="number" min="0" step="any" aria-label="Meta: ' + esc(i.que) + '" data-meta="' + x.k + '" value="' + (m == null ? "" : m) + '"><div class="mu" data-dia>' + semPorDia(x.k, m) + "</div>" + (p ? '<button class="semp" data-usar="' + p.valor + '" title="' + esc(p.por) + '">Usar ' + semVal(x.k, p.valor) + '</button>' + (x.meta == null ? "" : '<div class="mu">' + esc(p.por) + "</div>") : "")]); });
+  cerrar(); $("#semNum").innerHTML = html;
+  var lv = function (t, v) { return "<div><b>" + t + "</b>" + (v.length ? "<ul>" + v.map(function (x) { return "<li><b>x" + String(x.veces).replace(".", ",") + "</b> " + x.red + " · " + plata(x.valor) + (x.seg ? " · " + String(x.seg).replace(".", ",") + " s vistos" : "") + (x.fresco ? " · todavía suma" : "") + "<br>" + (x.link ? '<a href="' + esc(x.link) + '" target="_blank" rel="noopener">' + esc(x.texto || "ver video") + "</a>" : esc(x.texto)) + "</li>"; }).join("") + "</ul>" : '<div class="mu">Sin videos para mostrar.</div>') + "</div>"; };
+  $("#semVid").innerHTML = lv("Los que más rindieron", f.videos.mejores) + lv("Los que menos rindieron", f.videos.peores);
+  var a = f.analisis || {}, cup = a.cupos || [];
+  $("#semPed").innerHTML = f.pedidos.length ? f.pedidos.map(function (p) { return '<label class="semq"><input type="checkbox" data-cupo="' + esc(p.producto) + '"' + (cup.indexOf(p.producto) >= 0 ? " checked" : "") + (ok ? " disabled" : "") + "><span><b>" + esc(p.producto) + "</b> · " + p.personas + ' personas<br><span class="mu">' + esc(p.ejemplos.join(" · ")) + "</span></span></label>"; }).join("") : '<div class="mu">Esta semana no hubo productos pedidos por más de una persona.</div>';
+  $("#semAcord").hidden = !f.acordado.length; $("#semAcord").innerHTML = "<b>La semana pasada se acordó:</b> " + f.acordado.map(function (x) { return esc(x.que) + (x.quien ? " (" + esc(x.quien) + ")" : ""); }).join(" · ");
+  $("#semSi").value = a.funciono || ""; $("#semNo").value = a.fallo || ""; $("#semAcc").innerHTML = (a.acciones && a.acciones.length ? a.acciones : [{}]).map(semAccion).join("");
+  [].forEach.call(document.querySelectorAll("#semAna textarea,#semAna input"), function (x) { x.disabled = ok; });
+  $("#semMas").hidden = ok; $("#semBot").hidden = ok; $("#semBot2").hidden = !ok;
+}
+function semDatos() { var m = {}; [].forEach.call(document.querySelectorAll("[data-meta]"), function (x) { m[x.dataset.meta] = x.value; });
+  return { semana: SEM_S, metas: m, analisis: { funciono: $("#semSi").value, fallo: $("#semNo").value, acciones: [].map.call(document.querySelectorAll(".semA"), function (x) { return { que: x.querySelector("[data-q]").value, quien: x.querySelector("[data-p]").value }; }), cupos: [].map.call(document.querySelectorAll("[data-cupo]:checked"), function (x) { return x.dataset.cupo; }) } }; }
+function semMandar(accion, listo) { var b = semDatos(); b.accion = accion; return api("semana", b).then(function (r) { if (r.ok) { pintarSem(r); if (listo) toast(listo); } else { if (/^Se guardó/.test(r.error || "")) SEM_SUCIO = false; alert(r.error || "No pude guardar"); } return r; }).catch(function () { toast("No pude guardar. Probá de nuevo."); return { ok: false }; }); }
+$("#semSel").onchange = function () { if (SEM_SUCIO && !confirm("Hay cambios sin guardar. Cambiar de semana igual?")) { this.value = SEM_S; return; } cargarSem(this.value); };
+$("#semArmar").onclick = function () { var b = this, sigue = function () { b.disabled = true; b.textContent = "Midiendo…"; api("semana", { accion: "armar", semana: SEM_S }).then(function (r) { b.disabled = false; if (r.ok) pintarSem(r); else { b.textContent = "Armar informe"; alert(r.error || "No pude armarlo"); } }).catch(function () { b.disabled = false; b.textContent = "Armar informe"; toast("No pude armarlo. Probá de nuevo."); }); };
+  if (SEM && SEM.informe) semMandar("guardar").then(function (r) { if (r.ok) sigue(); }); else sigue(); };
+$("#semGuardar").onclick = function () { semMandar("guardar", "Borrador guardado"); };
+$("#semAprobar").onclick = function () { semMandar("aprobar", "Informe aprobado"); };
+$("#semReabrir").onclick = function () { api("semana", { accion: "reabrir", semana: SEM_S }).then(function (r) { if (r.ok) pintarSem(r); }); };
+$("#semMas").onclick = function () { if (document.querySelectorAll(".semA").length < 5) $("#semAcc").insertAdjacentHTML("beforeend", semAccion()); };
+$("#v-sem").addEventListener("input", function (e) { if (e.target.id === "semSel") return; SEM_SUCIO = true; if (e.target.dataset.meta) e.target.parentNode.querySelector("[data-dia]").textContent = semPorDia(e.target.dataset.meta, e.target.value); });
+$("#semNum").addEventListener("click", function (e) { var b = e.target.closest("[data-usar]"); if (!b) return; var i = b.parentNode.querySelector("[data-meta]"); i.value = b.dataset.usar; i.dispatchEvent(new Event("input", { bubbles: true })); });
+// El texto para el grupo del equipo lo copia y lo manda la persona
+function semTexto() { var f = SEM.informe, a = f.analisis, L = ["*Informe semanal " + semRango(SEM.semana) + "*", ""];
+  f.filas.forEach(function (x) { if (x.valor != null) L.push("• " + SEM.indicadores[x.k].que + ": " + semVal(x.k, x.valor) + (x.cambio == null ? "" : " (" + (x.cambio > 0 ? "+" : "") + x.cambio + "%)") + (x.cumplida == null ? "" : x.cumplida ? ", se llegó a la meta" : ", no se llegó a la meta")); });
+  L.push("", "*Qué funcionó*", a.funciono, "", "*Qué no funcionó*", a.fallo, "", "*Metas de esta semana*");
+  Object.keys(f.metas).forEach(function (k) { L.push("• " + SEM.indicadores[k].que + ": " + semVal(k, f.metas[k])); });
+  if (a.cupos && a.cupos.length) L.push("", "*Cupos para sacar:* " + a.cupos.join(", "));
+  L.push("", "*Qué se hace*"); a.acciones.forEach(function (x) { L.push("• " + x.que + (x.quien ? " (" + x.quien + ")" : "")); });
+  return L.join("\n"); }
+$("#semCopiar").onclick = function () { var t = semTexto(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Copiado"); }).catch(function () { prompt("Copiá el texto:", t); }); };
 // ---- Ideas virales
 var IDEAS_SEM = "";
 function diaCorto(s, mas) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + mas); return d.getUTCDate() + "/" + (d.getUTCMonth() + 1); }

@@ -265,7 +265,11 @@ console.log("7c) Informes encargados a Claude");
   assert.equal((await inf("informes")).informes[0].estado, "listo");
   assert.ok(db.prepare("SELECT 1 FROM tareas WHERE tipo='informe_listo' AND ref=?").get("inf:" + id));
   bien("encargar → cola (sin teléfono del cliente) → tomar → listo → tarea en Pendientes");
-  const urls = (await import("child_process")).execSync("d=$(mktemp -d) && cp ../informes/ejemplo.json $d/datos.json && python3 ../informes/generar.py $d/datos.json $d >/dev/null && python3 ../informes/subir.py $d IDX CLAVEX").toString().trim().split("\n").map((u) => u.replace("CLAVEX", clave).replace("IDX", id));
+  // Sin shell: anda igual en Linux y en Windows (donde Python se llama "python")
+  const { execFileSync } = await import("child_process"), fsx = await import("fs"), osx = await import("os"), PY = process.platform === "win32" ? "python" : "python3";
+  const py = (...a) => execFileSync(PY, a, { env: { ...process.env, PYTHONUTF8: "1" }, stdio: ["ignore", "pipe", "inherit"] });
+  const dInf = fsx.mkdtempSync(osx.tmpdir() + "/inf-"); fsx.copyFileSync("../informes/ejemplo.json", dInf + "/datos.json"); py("../informes/generar.py", dInf + "/datos.json", dInf);
+  const urls = py("../informes/subir.py", dInf, "IDX", "CLAVEX").toString().trim().split("\n").map((u) => u.replace("CLAVEX", clave).replace("IDX", id));
   let ult; for (const u of urls) ult = (await pub(u.split("/informes/")[1]))[1];
   assert.equal(ult.completo, true);
   const ver = await W.fetch(new Request("https://x/panel/api/busquedas/informe-ver?id=" + id, { headers: { cookie: cM } }), env, ctx);

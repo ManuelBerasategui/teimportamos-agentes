@@ -1,6 +1,7 @@
 import { cronKlosery } from "./klosery.js";
 import { medirD1, informeD1, leidasHoy, FRENO_D1 } from "./d1uso.js";
-import { rutaLector, apiLector, cronLector, paginaReporte } from "./lector.js";
+import { rutaLector, apiLector, cronLector, paginaReporte, telegram } from "./lector.js";
+import { cronSemana } from "./semana.js";
 import { PANEL_805 } from "./lector-panel.js";
 import { apiCotizar, paginaCotizacion, PANEL_COTIZAR, cotizarAuto } from "./cotizar.js";
 import { apiBusquedas, PANEL_BUSQUEDAS, rutaInformes, rutaImagen } from "./busquedas.js";
@@ -3554,6 +3555,7 @@ const HANDLER = {
       if ((M.tarea = "cronGrupos", env.DB)) await cronGrupos(env, iaJSON, evento.scheduledTime || Date.now(), BASE_URL).catch((e) => console.log("Error grupos:", e?.stack || e));
       if ((M.tarea = "cronRedes", env.DB)) await cronRedes(env, iaJSON, evento.scheduledTime || Date.now(), BASE_URL, T).catch((e) => console.log("Error redes:", e?.stack || e));
       if ((M.tarea = "cronMesa", env.DB)) await cronMesa(env, iaJSON, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error mesa:", e?.stack || e));
+      if ((M.tarea = "cronSemana", env.DB)) await cronSemana(env, evento.scheduledTime || Date.now(), (e, t) => telegram(e, t, { siempre: true }), BASE_URL).catch((e) => console.log("Error informe semanal:", e?.stack || e));   // domingo 9 h: borrador del informe; lo completa y aprueba una persona
       if ((M.tarea = "cronFotoWeb", env.DB)) await cronFotoWeb(env, iaJSON, evento.scheduledTime || Date.now(), avisarAdmins).catch((e) => console.log("Error foto PostHog:", e?.stack || e));   // cada 14 días: insights de PostHog → la mesa decide
       if ((M.tarea = "cronCandidatos", env.DB)) await cronCandidatos(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error candidatos ML:", e?.stack || e));   // ML → 1688 → margen (minuto 20 de cada hora)
       if ((M.tarea = "cronMLApi", env.DB)) await cronMLApi(env, evento.scheduledTime || Date.now()).catch((e) => console.log("Error ML API:", e?.stack || e));   // 07:00 AR: tendencias y listados por la API oficial de Mercado Libre (de a poco, cada minuto)
