@@ -63,6 +63,15 @@ async function guardar(env, c, o, quien, nuevo) {
     .bind(c, o.titulo || "", o.cuenta || "moda", o.estado || "pendiente", o.archivo || "", o.hecho || "", o.publicado || "", o.redes || "", o.notas || "", nuevo ? ahora : o.creado_ts || ahora, ahora, txt(quien, 60)).run();
 }
 
+// Deja un video pendiente con código propio (PED1, ANU1…). Lo usan las pestañas Pedidos y Anuncios
+export async function pasarAVideos(env, prefijo, { titulo, cuenta, notas }, quien) {
+  if (txt(titulo, 160).length < 5) throw new Error("Ponele un título a nuestra versión");
+  const n = Math.max(0, ...(await listar(env)).videos.map((x) => (x.codigo.startsWith(prefijo) ? +x.codigo.slice(prefijo.length) || 0 : 0))) + 1;
+  const r = await apiVideos(env, { method: "POST" }, { accion: "agregar", codigo: prefijo + n, titulo: txt(titulo, 160), cuenta, notas }, quien);
+  if (!r.ok) throw new Error(r.error);
+  return r.agregados[0];
+}
+
 export async function apiVideos(env, req, body, quien) {
   await preparar(env);
   if (req.method !== "POST") return listar(env);

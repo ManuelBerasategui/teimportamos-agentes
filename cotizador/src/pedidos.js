@@ -138,11 +138,9 @@ export async function apiPedidos(env, req, url, body, quien0) {
     } else if (a === "grabar") {
       // Pasa el video a la pestaña Videos como pendiente, con la referencia en las notas
       const v = await env.DB.prepare("SELECT * FROM ped_vid WHERE clave=? AND id=?").bind(String(b.clave), String(b.id)).first(); if (!v) throw new Error("Ese video ya no está");
-      const titulo = corto(b.titulo, 160), motivo = corto(b.motivo, 400) || v.motivo || ""; if (titulo.length < 5) throw new Error("Ponele un título a nuestra versión");
-      const { apiVideos, listar } = await import("./produccion.js"), ya = (await listar(env)).videos.map((x) => +/^PED(\d+)$/.exec(x.codigo)?.[1] || 0);
-      const r = await apiVideos(env, { method: "POST" }, { accion: "agregar", codigo: "PED" + (Math.max(0, ...ya) + 1), titulo, cuenta: b.cuenta, notas: `Referencia: ${v.link}${motivo ? "\nQué tomar: " + motivo : ""}` }, quien);
-      if (!r.ok) throw new Error(r.error);
-      return { ok: true, codigo: r.agregados[0], ...(await verPedidos(env, dias)) };
+      const motivo = corto(b.motivo, 400) || v.motivo || "", { pasarAVideos } = await import("./produccion.js");
+      const codigo = await pasarAVideos(env, "PED", { titulo: b.titulo, cuenta: b.cuenta, notas: `Referencia: ${v.link}${motivo ? "\nQué tomar: " + motivo : ""}` }, quien);
+      return { ok: true, codigo, ...(await verPedidos(env, dias)) };
     } else if (a === "cuenta-agregar") {
       const c = leerCuenta(b.red, b.usuario); if (!c) throw new Error("Escribí el usuario de la cuenta, sin espacios");
       if ((await todas(env, "SELECT cuenta FROM comp_cta")).length >= 10) throw new Error("Hasta 10 cuentas: sacá una antes de sumar otra");

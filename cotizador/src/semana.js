@@ -35,6 +35,7 @@ export const INDICADORES = {
   historias: { grupo: "Contenido", que: "Historias publicadas", mejor: "sube", total: true },
   reels: { grupo: "Contenido", que: "Reels en Instagram", mejor: "sube", total: true },
   tiktoks: { grupo: "Contenido", que: "Videos en TikTok", mejor: "sube", total: true },
+  anuncios: { grupo: "Contenido", que: "Anuncios ganadores encontrados", mejor: "sube", total: true },
   alcance_ig: { grupo: "Rendimiento", que: "Alcance promedio por reel", mejor: "sube" },
   visto_ig: { grupo: "Rendimiento", que: "Segundos vistos por reel (promedio)", unidad: "s", mejor: "sube" },
   vistas_tt: { grupo: "Rendimiento", que: "Vistas promedio por video de TikTok", mejor: "sube" },
@@ -77,6 +78,9 @@ export async function medirSemana(env, semana, ahora = Date.now()) {
   v.pedidos = pl?.actualizado ? pl.pedidos.filter((p) => p.ts >= desde && p.ts < hasta).length : null;
 
   // Contenido
+  // Sin dato si todavía no existía el seguimiento de anuncios esa semana
+  const anu = (await leer("SELECT (SELECT COUNT(*) FROM anu_gan WHERE ts>=? AND ts<?) n, (SELECT MIN(dia) FROM anu_turno) desde", desde, hasta))?.[0];
+  v.anuncios = anu?.desde && anu.desde <= sumarDias(semana, 6) ? anu.n : null;
   const enSem = (l) => (l || []).filter((p) => p.ts >= desde);
   v.historias = histDesde && histDesde < desde + DIA ? hist : null;
   const reels = enSem(ig), con = (l, k) => l.filter((p) => p[k] != null && p[k] > 0).map((p) => p[k]);

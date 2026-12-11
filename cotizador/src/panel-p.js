@@ -71,6 +71,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 #v-vid .vv .top b{font-size:16px}#v-vid .est-t{color:#fff;background:var(--k)}#v-vid .arch{font:12.5px ui-monospace,Consolas,monospace;color:var(--mu);word-break:break-all;cursor:pointer;margin-top:6px}#v-vid .arch:hover{color:var(--ac)}#v-vid .dat{margin-top:6px;font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap}#v-vid .acc select{width:auto;padding:5px 9px;font-size:13px}
 #vidForm label{font-size:13px;color:var(--mu);display:block;margin:0 0 3px}#vidForm .chk{display:flex;gap:14px;align-items:center;padding-top:22px}#vidForm .chk label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--tx)}#vidForm .chk input{width:auto}
 #v-ped h2{margin:30px 0 6px}#v-ped>div>p{margin:0 0 10px;max-width:70ch}#v-ped .card{line-height:1.55;margin-bottom:10px}#v-ped [hidden]{display:none}#pedLista details.pp,#pedCtas .card{padding:14px 16px}#pedLista details.pp{background:var(--card,transparent);border:1px solid var(--li);border-radius:14px;margin-bottom:10px;line-height:1.55}#pedLista details.pp>summary{cursor:pointer}#pedLista .nn{font-size:17px}#v-ped h4{margin:18px 0 6px;font-size:15px}#v-ped .pv{border-top:1px solid var(--li);padding:10px 0}#v-ped .pv.el{border-left:3px solid var(--ac);padding-left:10px}#v-ped .pv a,#pedCtas a{color:var(--ac);font-weight:600}#v-ped td{font-variant-numeric:tabular-nums}@media (max-width:560px){#v-ped th,#v-ped td{white-space:normal;padding:8px 7px}}#v-ped .ck{display:flex;gap:8px;align-items:center;font-weight:400}#v-ped .ck input{width:auto}
+#v-anu h2{margin:30px 0 6px}#v-anu>div>p{margin:0 0 10px;max-width:70ch}#v-anu .card{line-height:1.55;margin-bottom:10px}#v-anu [hidden]{display:none}#v-anu .eq{gap:12px;margin:10px 0}#v-anu .eq .card b{font-size:24px}#v-anu a{color:var(--ac);font-weight:600}#v-anu .chips a{text-decoration:none;color:var(--tx)}#v-anu .fila{align-items:end}
 #v-msj h2{margin:30px 0 6px}#v-msj>div>p{margin:0 0 10px;max-width:70ch}#v-msj .card{line-height:1.55}#msjTop .card,#msjHist .card{margin-bottom:10px}#v-msj .eq{gap:12px;margin:12px 0}#v-msj .eq .card b{font-size:24px}#v-msj [hidden]{display:none}#v-msj td{vertical-align:top;font-variant-numeric:tabular-nums}#v-msj .tw td:first-child{white-space:normal;min-width:130px}#msjTop .tx{white-space:pre-wrap;overflow-wrap:anywhere;max-height:7.8em;overflow:hidden;margin:6px 0}#msjTop .tx.ab{max-height:none}#msjTop .nn{font-size:18px}#msjPru .tri{margin:10px 0}#msjGru label{display:flex;gap:10px;align-items:center;margin:0;padding:6px 0;font-weight:400}#msjGru input{width:auto;flex:none}
 @media (max-width:560px){#v-msj th,#v-msj td{padding:8px 6px;white-space:normal}#v-msj .tw td:first-child{min-width:104px}}
 #v-sem [hidden]{display:none}@media (max-width:560px){#v-sem th:nth-child(3),#v-sem td:nth-child(3){display:none}#v-sem .tw td:last-child{width:100px}#v-sem th,#v-sem td{padding:8px 7px;white-space:normal}#v-sem .tw td:first-child{min-width:96px}#v-sem .tw td input{width:78px}}
@@ -79,7 +80,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 .semq{display:flex;gap:10px;align-items:flex-start;padding:7px 0;cursor:pointer}.semq input{width:auto;margin-top:5px}#semAna label{font-size:13.5px;font-weight:600;display:block;margin:12px 0 4px}#semVid ul{padding-left:0;list-style:none}#semVid li{margin-top:8px}#semVid a{color:var(--ac)}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
-<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="sem">Semana</button><button data-v="msj">Mensajes</button><button data-v="ped">Pedidos</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
+<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="sem">Semana</button><button data-v="msj">Mensajes</button><button data-v="ped">Pedidos</button><button data-v="anu">Anuncios</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
 <a class="b p web" href="/panel/web" title="Visitas, búsquedas, categorías y clics a WhatsApp de la página (PostHog)">📈 ESTADÍSTICAS WEB</a><a class="viejo" href="/panel/viejo">panel viejo</a></div></header>
 <div id="lectorCaido" class="lector-caido" hidden></div>
 <main>
@@ -178,6 +179,27 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
   <div id="pedCtas"></div>
  </div>
 </section>
+<section id="v-anu" hidden>
+ <div class="mu" id="anuEst">Cargando…</div>
+ <div id="anuCuerpo" hidden>
+  <div class="card" id="anuTurno"></div><div id="anuTg"></div>
+  <h2>1. Buscá</h2><p class="mu">Se abre la biblioteca de anuncios de Meta con los videos activos, primero los más vistos. Fijate en los que llevan 30 días o más o tienen varias versiones: si no vendieran, ya los habrían apagado.</p>
+  <div class="card"><div class="fila"><div><label>País</label><select id="anuPais"></select></div><div style="grid-column:span 2"><label>Otro producto</label><div style="display:flex;gap:8px"><input id="anuOtro" placeholder="Ej: buzos de friza"><button class="b" id="anuAbrir">Buscar</button></div></div></div><div class="chips" id="anuChips" style="margin-top:10px"></div><div class="mu" style="margin-top:8px"><a href="https://ads.tiktok.com/creative/creativeCenter" target="_blank" rel="noopener">Anuncios de TikTok</a> (Top Ads, pide iniciar sesión)</div></div>
+  <h2>2. Cargá el ganador</h2>
+  <div class="card" id="anuForm">
+   <label>Link del anuncio</label><input id="anLink" placeholder="https://www.facebook.com/ads/library/?id=…">
+   <div class="fila"><div><label>Producto</label><input id="anProd" placeholder="Ej: malla con control"></div><div><label>Quién lo publica</label><input id="anAnun" placeholder="Nombre de la marca"></div></div>
+   <div class="fila"><div><label>Activo desde</label><input id="anDesde" type="date"></div><div><label>Cuántas versiones tiene</label><input id="anVers" type="number" min="1"></div></div>
+   <label>Gancho: qué se ve o se lee en el primer segundo</label><input id="anGan">
+   <label>Por qué es ganador</label><textarea id="anPor" rows="2" placeholder="Qué dato lo muestra y qué hace bien"></textarea>
+   <label>Cómo lo usaríamos nosotros (opcional)</label><textarea id="anIdea" rows="2"></textarea>
+   <div class="nota" id="anuAvisa" hidden>Con menos de 30 días activo y menos de 3 versiones todavía no hay señales de que venda. Podés cargarlo igual si tenés otro motivo.</div>
+   <div class="acc"><button class="b p" id="anuCargar">Cargar y avisar al equipo</button></div>
+  </div>
+  <h2>Historial</h2><div class="eq" id="anuCuenta"></div><div id="anuLista"></div>
+  <details><summary>Todos los turnos</summary><div id="anuHist"></div></details>
+ </div>
+</section>
 <section id="v-med" hidden>
  <div class="seg" id="medPer"><button data-d="1">24 h</button><button data-d="7" class="on">7 días</button><button data-d="30">30 días</button></div>
  <h2>Cuánto tardamos en contestar</h2><p class="mu">Se mide solo lo que espera respuesta (preguntas, pedidos, "sí, mandame"). No cuentan los "gracias" ni los "lo vemos y te digo", ni el bot. Pasadas 72 h cuenta como sin respuesta.</p><div id="medResp" class="mu">Cargando…</div>
@@ -259,7 +281,7 @@ function ver(v) {
   [].forEach.call(document.querySelectorAll("#tabs button"), function (x) { x.classList.toggle("on", x.dataset.v === v); });
   [].forEach.call(document.querySelectorAll("main section"), function (s) { s.hidden = s.id !== "v-" + (/^vid/.test(v) ? "vid" : v); });
   history.replaceState(null, "", "#" + v);
-  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "sem") cargarSem(SEM_S); if (v === "msj") cargarMsj(); if (v === "ped") cargarPed(); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
+  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "sem") cargarSem(SEM_S); if (v === "msj") cargarMsj(); if (v === "ped") cargarPed(); if (v === "anu") cargarAnu(); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
 }
 
 // ---- Lo que dicen los datos (el agente lo arma una vez por día; se puede actualizar)
@@ -917,6 +939,41 @@ $("#v-ped").addEventListener("click", function (e) { var b = e.target.closest("[
   // Si hay algo escrito en ese producto se guarda antes, para que el resto de los botones no lo pise
   if (pp && PED_ESCR && PED.productos.some(function (x) { return x.producto === m.producto && !(x.plan && x.plan.estado === "listo"); })) { var g = { accion: "guardar", producto: m.producto, texto: q("[data-texto]").value, conLink: !!(q("[data-conlink]") && q("[data-conlink]").checked), cupo: q("[data-cupo]").value, cupoNota: q("[data-cuponota]").value }; api("pedidos?d=" + PED_D, g).then(function (r) { if (r.ok) { PED_ESCR = false; sigue(); } else alert(r.error); }).catch(function () { toast("No pude guardar. Probá de nuevo."); }); }
   else sigue(); });
+// ---- Anuncio ganador cada 2 días
+var ANU = null, ANU_E = { encontre: "Encontró", no_encontre: "Buscó y no encontró", no_busque: "No buscó", sin_respuesta: "Sin respuesta" };
+function anuDia(s) { return s.slice(8, 10) + "/" + s.slice(5, 7); }
+function anuUrl(q) { return "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=" + $("#anuPais").value + "&media_type=video&search_type=keyword_unordered&q=" + encodeURIComponent(q) + "&sort_data[mode]=total_impressions&sort_data[direction]=desc"; }
+function anuChips() { $("#anuChips").innerHTML = ANU.buscar.map(function (q) { return '<a class="chip" href="' + esc(anuUrl(q)) + '" target="_blank" rel="noopener">' + esc(q) + "</a>"; }).join(""); }
+function cargarAnu() { $("#anuEst").hidden = false; $("#anuEst").textContent = "Cargando…"; api("anuncios").then(pintarAnu).catch(function () { $("#anuEst").textContent = "No pude leer los anuncios. Probá de nuevo."; }); }
+function anuMandar(b, listo, bot) { if (bot) bot.disabled = true; return api("anuncios", b).then(function (r) { if (bot) bot.disabled = false; if (r.ok) { pintarAnu(r); if (listo) toast(typeof listo === "function" ? listo(r) : listo); } else alert(r.error || "No pude guardar"); return r; }).catch(function () { if (bot) bot.disabled = false; toast("No pude guardar. Probá de nuevo."); return { ok: false }; }); }
+function pintarAnu(d) {
+  if (!d.ganadores) { $("#anuEst").textContent = d.error || "No pude leer los anuncios."; return; }
+  ANU = d; $("#anuEst").hidden = true; $("#anuCuerpo").hidden = false;
+  var a = d.actual, cuando = d.turno === d.hoy ? "Hoy toca anuncio ganador" : "Turno de ayer, " + anuDia(d.turno);
+  $("#anuTurno").innerHTML = a.estado === "sin_respuesta" ? "<b>" + cuando + ". ¿Buscaste? ¿Encontraste?</b>" + '<div class="acc"><button class="b p" data-an="si">Sí, encontré</button><button class="b" data-an="no_encontre">Busqué y no encontré</button><button class="b" data-an="no_busque">No busqué</button></div>' : "<b>" + cuando + ": " + ANU_E[a.estado].toLowerCase() + "</b>" + (a.nota ? "<div>" + esc(a.nota) + "</div>" : "") + '<div class="mu">El próximo es el ' + anuDia(d.proximo) + "." + (a.estado === "encontre" ? "" : " Si encontrás uno antes, cargalo igual.") + "</div>";
+  // Los avisos se conectan en la pantalla de Búsquedas, que ya tenía el botón: acá solo se elige a quién le pregunta
+  var t = d.avisos, soy = d.responsable && d.responsable === d.yo, con = '<a href="/panel/busquedas" target="_blank" rel="noopener">Conectá tus avisos en Búsquedas</a>';
+  $("#anuTg").innerHTML = !t.hay ? '<div class="nota">Falta configurar el bot: los avisos no salen.</div>' : soy && t.mio ? "" : '<div class="card"><b>¿A quién le pregunta el bot?</b><div class="mu">' + (d.responsable ? "Ahora le pregunta a " + esc(d.responsable) + "." : t.general ? "Ahora le pregunta al chat general." : "Todavía no hay ningún chat conectado.") + (t.mio ? "" : soy ? " Como todavía no conectaste tu chat, va al general. " + con + "." : " Para recibirlo vos: " + con + " y después volvé.") + "</div>" + (soy ? "" : '<div class="acc"><button class="b" data-an="responsable">Que me pregunte a mí</button></div>') + "</div>";
+  if (!$("#anuPais").options.length) $("#anuPais").innerHTML = Object.keys(d.paises).sort(function (x, y) { return (y === "AR") - (x === "AR"); }).map(function (k) { return '<option value="' + k + '">' + d.paises[k] + "</option>"; }).join("");
+  anuChips();
+  var c = d.cuenta; $("#anuCuenta").innerHTML = tarjeta("Encontró", c.encontre, "turnos en 30 días") + tarjeta("Buscó y no encontró", c.no_encontre, "") + tarjeta("No buscó o no respondió", c.no_busque + c.sin_respuesta, "");
+  $("#anuLista").innerHTML = d.ganadores.map(function (g) { return '<div class="card" data-g="' + g.id + '"><div class="top"><span class="tag">' + d.estados[g.estado] + "</span><b>" + esc(g.producto) + '</b><a href="' + esc(g.link) + '" target="_blank" rel="noopener" style="margin-left:auto">Ver anuncio</a></div><div class="mu">' + anuDia(g.dia) + (g.anunciante ? " · " + esc(g.anunciante) : "") + " · " + esc(d.paises[g.pais] || "") + (g.senales.fuertes.length ? " · " + g.senales.fuertes.join(" · ") : "") + (g.quien ? " · " + esc(g.quien) : "") + "</div><div><b>Gancho:</b> " + esc(g.gancho) + "</div><div><b>Por qué:</b> " + esc(g.porque) + "</div>" + (g.idea ? "<div><b>Para nosotros:</b> " + esc(g.idea) + "</div>" : "") +
+    '<details><summary>Cómo le fue</summary><select data-e aria-label="Cómo le fue">' + Object.keys(d.estados).map(function (k) { return '<option value="' + k + '"' + (k === g.estado ? " selected" : "") + ">" + d.estados[k] + "</option>"; }).join("") + '</select><textarea data-r rows="2" style="margin-top:8px" aria-label="Qué pasó" placeholder="Qué pasó cuando lo usamos, con un dato">' + esc(g.resultado) + '</textarea><div class="acc"><button class="b" data-an="resultado">Guardar</button></div></details><div class="acc"><button class="b" data-an="grabar">Grabar nuestra versión</button><button class="b x" data-an="borrar">Borrar</button></div></div>'; }).join("") || '<div class="vacio">Todavía no hay ganadores cargados.</div>';
+  $("#anuHist").innerHTML = d.historia.map(function (h) { return '<div class="nota">' + anuDia(h.dia) + ": " + ANU_E[h.estado] + (h.n > 1 ? " (" + h.n + ")" : "") + (h.nota ? " · " + esc(h.nota) : "") + "</div>"; }).join("");
+}
+$("#anuPais").onchange = anuChips;
+$("#anuAbrir").onclick = function () { var q = $("#anuOtro").value.trim(); if (q) window.open(anuUrl(q), "_blank", "noopener"); else toast("Escribí un producto"); };
+$("#anuOtro").addEventListener("keydown", function (e) { if (e.key === "Enter") $("#anuAbrir").click(); });
+$("#anuForm").addEventListener("input", function () { var f = $("#anDesde").value, v = +$("#anVers").value, dias = f ? (Date.now() - Date.parse(f + "T00:00:00-03:00")) / 864e5 : 0; $("#anuAvisa").hidden = !(f || v) || dias >= 30 || v >= 3; });
+$("#anuCargar").onclick = function () { anuMandar({ accion: "cargar", link: $("#anLink").value, producto: $("#anProd").value, anunciante: $("#anAnun").value, pais: $("#anuPais").value, activo_desde: $("#anDesde").value, versiones: $("#anVers").value, gancho: $("#anGan").value, porque: $("#anPor").value, idea: $("#anIdea").value }, function (r) { ["anLink", "anProd", "anAnun", "anDesde", "anVers", "anGan", "anPor", "anIdea"].forEach(function (i) { $("#" + i).value = ""; }); $("#anuAvisa").hidden = true; return r.enviados ? "Cargado y avisado" : "Cargado, pero el aviso no salió"; }, this); };
+$("#v-anu").addEventListener("click", function (e) { var b = e.target.closest("[data-an]"); if (!b) return; var a = b.dataset.an, c = b.closest("[data-g]"), id = c && +c.dataset.g;
+  if (a === "si") { $("#anuForm").scrollIntoView({ block: "center" }); $("#anLink").focus({ preventScroll: true }); }
+  else if (a === "no_busque") anuMandar({ accion: "responder", estado: a }, "Anotado", b);
+  else if (a === "no_encontre") { var n = prompt("¿Qué buscaste? Así la próxima se busca otra cosa.", ""); if (n !== null) anuMandar({ accion: "responder", estado: a, nota: n }, "Anotado", b); }
+  else if (a === "responsable") anuMandar({ accion: a }, "Listo: te va a preguntar a vos", b);
+  else if (a === "resultado") anuMandar({ accion: a, id: id, estado: c.querySelector("[data-e]").value, resultado: c.querySelector("[data-r]").value }, "Guardado", b);
+  else if (a === "grabar") { var ti = prompt("Título de nuestra versión:", ""); if (!ti) return; anuMandar({ accion: a, id: id, titulo: ti, cuenta: confirm("¿Es para la cuenta de moda? Aceptar: moda. Cancelar: principal.") ? "moda" : "principal" }, function (r) { return "Quedó pendiente en Videos como " + r.codigo; }, b); }
+  else if (a === "borrar" && confirm("¿Borrar este anuncio del historial?")) anuMandar({ accion: a, id: id }, "Borrado", b); });
 // ---- Ideas virales
 var IDEAS_SEM = "";
 function diaCorto(s, mas) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + mas); return d.getUTCDate() + "/" + (d.getUTCMonth() + 1); }
