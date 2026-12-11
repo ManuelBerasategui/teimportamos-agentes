@@ -82,6 +82,13 @@ export function textoDia(items, dia) {
   if (!del.length) return `${nombreDia(dia)}: nada cargado.`;
   return `${nombreDia(dia)}:\n` + CUENTAS.filter((c) => del.some((x) => x.cuenta === c)).map((c) => `Cuenta ${NOM_CUENTA[c]}\n` + del.filter((x) => x.cuenta === c).map((x) => "· " + linea(x)).join("\n")).join("\n");
 }
+// La lista que se agrega a la respuesta del agente: los días que tocó, como quedaron
+export async function textoCambios(env, cambios) {
+  const dias = [...new Set((cambios || []).map((c) => c.dia || String(c.id || "").split("|")[0]).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+  if (!dias.length) return "";
+  const items = await planEntre(env, dias[0], dias[dias.length - 1]);
+  return dias.map((d) => textoDia(items, d)).join("\n\n");
+}
 // Para el prompt de los agentes: el plan de esta semana y la que viene, con id de cada renglón
 export async function textoPlanContenido(env, hoy = diaAR()) {
   const desde = lunesDe(hoy), hasta = sumar(desde, 13), items = await planEntre(env, desde, hasta);
@@ -116,9 +123,10 @@ export async function respuestaDirecta(env, texto, hoy = diaAR()) {
   if (!p) return null;
   const items = (await planEntre(env, p.dias[0], p.dias[p.dias.length - 1])).filter((x) => p.tipos.includes(x.tipo) && p.cuentas.includes(x.cuenta));
   const que = p.tipos.length === 1 ? (p.tipos[0] === "historia" ? "historias" : p.tipos[0] === "video" ? "videos" : "carruseles") : "publicaciones";
+  const fem = que === "historias" || que === "publicaciones", cargadas = fem ? "cargadas" : "cargados", las = fem ? "las" : "los";
   const partes = p.dias.map((d) => {
     const del = items.filter((x) => x.dia === d);
-    if (!del.length) return `${nombreDia(d)}: no hay ${que} cargadas en el plan.`;
+    if (!del.length) return `${nombreDia(d)}: no hay ${que} ${cargadas} en el plan.`;
     const falta = del.filter((x) => x.estado !== "hecho"), ya = del.length - falta.length;
     return `${nombreDia(d)}${falta.length ? `, hay que subir ${falta.length}` : ", ya está todo subido"}${ya && falta.length ? ` (${ya} ya subidas)` : ""}:\n` +
       CUENTAS.filter((c) => del.some((x) => x.cuenta === c)).map((c) => `Cuenta ${NOM_CUENTA[c]}\n` + del.filter((x) => x.cuenta === c).map((x) => "· " + linea(x)).join("\n")).join("\n");
@@ -129,7 +137,7 @@ export async function respuestaDirecta(env, texto, hoy = diaAR()) {
     if (v.length) extra = `\n\nVideos terminados que todavía no se publicaron (pestañas Videos): ${v.map((x) => `${x.codigo}${x.titulo ? " · " + x.titulo : ""} (${x.cuenta})`).join(", ")}.`;
   }
   const vacio = !items.length;
-  return { respuesta: partes.join("\n\n") + extra + (vacio ? `\n\nSi querés, pedile al agente de Redes: "proponeme las ${que} de esta semana".` : ""), directa: true };
+  return { respuesta: partes.join("\n\n") + extra + (vacio ? `\n\nSi querés, pedile al agente de Redes: "proponeme ${las} ${que} de esta semana".` : ""), directa: true };
 }
 
 // ---------- API ----------
