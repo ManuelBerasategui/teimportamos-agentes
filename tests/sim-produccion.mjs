@@ -23,6 +23,32 @@ chk("hecho sin fecha pone hoy", (await post({ accion: "estado", codigo: "P1", es
 chk("borrar", (await post({ accion: "borrar", codigo: "P1" })).videos.length === 1);
 chk("get lista", (await get()).cuenta.publicado === 1);
 chk("accion desconocida", !(await post({ accion: "x", codigo: "K2" })).ok);
+// Tablero de ideas: cruce por hora, marca de cada video, qué falta y veredicto
+const { armarTablero, medir } = await import("../cotizador/src/tablero-ideas.js");
+const H = 3600e3, yo = Date.parse("2026-12-11T12:00:00-03:00"), hace = (h) => new Date(yo - h * H - 3 * H).toISOString().slice(0, 16) + "-03:00";
+const ig = [...Array(10)].map((_, i) => ({ ts: yo - (200 + i * 24) * H, vistas: 1000, link: "l" + i })).concat([{ ts: yo - 100 * H + 5 * 6e4, vistas: 2000, link: "pega" }, { ts: yo - 90 * H, vistas: 100, link: "flojo" }, { ts: yo - 10 * H, vistas: 9000, link: "nuevo" }, { ts: yo - 300 * H, vistas: 1, link: "falla" }]);
+const V = (codigo, producto, publicado, cuenta = "principal") => ({ codigo, producto, publicado, estado: "publicado", cuenta, idea: "A", redes: ["ig"] });
+const vs = [V("P", "mallas", hace(100)), V("F", "remeras", hace(90)), V("N", "zapatillas", hace(10)), V("S", "zapatillas", hace(-5)), V("M", "otro", hace(120), "moda")];
+const bs = medir(vs, ig, [], yo), m = Object.fromEntries(vs.map((v) => [v.codigo, v.marca]));
+chk("lo normal sin los fallados", bs.ig === 1000 && bs.tiktok === null);
+chk("marcas", m.P === "pego" && m.F === "flojo" && m.N === "midiendo" && m.S === "programado" && m.M === "sindato");
+chk("cruza por la hora", vs[0].ig.link === "pega" && vs[4].ig === null);
+const I = { clave: "A", titulo: "a", productos: "mallas,remeras,zapatillas,otro" }, est = (l, i = I) => armarTablero([i], l)[0];
+chk("falta grabar", est(vs.slice(0, 2)).estado === "falta" && est(vs.slice(0, 2)).faltan.join() === "zapatillas,otro");
+chk("midiendo", est(vs).estado === "midiendo" && est(vs).celdas[2].videos.join() === "N,S");
+const W = (p, marca) => ({ codigo: p + marca, idea: "A", producto: p, marca }), D2 = { ...I, productos: "mallas,remeras" };
+chk("veredictos", est([W("mallas", "pego"), W("remeras", "pego")], D2).estado === "gano" && est([W("mallas", "pego"), W("remeras", "flojo")], D2).estado === "dudosa" && est([W("mallas", "normal"), W("remeras", "flojo")], D2).estado === "perdio" && est([W("mallas", "hecho"), W("remeras", "flojo")], D2).estado === "subir");
+chk("espera al último antes de decidir", est([W("mallas", "normal"), { ...W("mallas", "midiendo") }, W("remeras", "flojo")], D2).estado === "midiendo");
+chk("manda lo que decide el dueño", est([], { ...I, decision: "no" }).estado === "no");
+r = await post({ accion: "idea", clave: "fabricas", titulo: "4 fábricas", productos: "mallas,remeras", link: "https://x.com/a" });
+chk("agrega idea", r.ok && r.ideas[0].clave === "FABRICAS" && r.ideas[0].faltan.length === 2);
+r = await post({ accion: "editar", codigo: "K2", idea: "fabricas", producto: "mallas" });
+chk("video en su idea", r.ok && r.ideas[0].celdas[0].videos.join() === "K2" && r.videos[0].notas === "va con precio");
+r = await post({ accion: "idea", clave: "FABRICAS", decision: "funciono" });
+chk("decidir no pisa lo demás", r.ok && r.ideas[0].titulo === "4 fábricas" && r.ideas[0].estado === "funciono");
+chk("rechaza producto, decisión y link raros", !(await post({ accion: "editar", codigo: "K2", producto: "auto" })).ok && !(await post({ accion: "idea", clave: "FABRICAS", decision: "x" })).ok && !(await post({ accion: "idea", clave: "FABRICAS", link: "javascript:1" })).ok);
+r = await post({ accion: "idea_borrar", clave: "FABRICAS" });
+chk("borrar la idea deja el video", r.ok && !r.ideas.length && r.videos[0].idea === "" && r.videos.length === 1);
 const src = fs.readFileSync("src/panel-p.js", "utf8"), i = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(i, src.lastIndexOf("`;")) + "`");
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(m[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }
 chk("dos pestañas", html.includes('data-v="vidm">Videos Moda') && html.includes('data-v="vidp">Videos Principal') && html.includes('id="v-vid"'));

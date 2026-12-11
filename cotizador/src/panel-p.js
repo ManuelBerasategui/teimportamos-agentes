@@ -69,6 +69,16 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 #v-med>.card,#v-med #medGru>.card,#v-ideas .card{margin-bottom:10px;line-height:1.55}#v-ideas .vir{gap:12px}#v-ideas .vir .card{margin:0}#v-ideas .top{margin-bottom:4px}.lector-caido b{font-size:16px}.lector-caido .lt{flex:1;min-width:220px}.lector-caido a{background:#fff;color:#c92a2a;font-weight:800;padding:9px 14px;border-radius:9px;text-decoration:none;white-space:nowrap}
 #v-vid .eq{margin-bottom:12px}#v-vid .eq .card{cursor:pointer}#v-vid .eq .card.on{outline:2px solid var(--ac)}#v-vid .vv{border-left:4px solid var(--k,var(--li))}#v-vid .vv[data-e="pendiente"]{--k:var(--warn)}#v-vid .vv[data-e="hecho"]{--k:#1c7ed6}#v-vid .vv[data-e="publicado"]{--k:var(--ok)}
 #v-vid .vv .top b{font-size:16px}#v-vid .est-t{color:#fff;background:var(--k)}#v-vid .arch{font:12.5px ui-monospace,Consolas,monospace;color:var(--mu);word-break:break-all;cursor:pointer;margin-top:6px}#v-vid .arch:hover{color:var(--ac)}#v-vid .dat{margin-top:6px;font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap}#v-vid .acc select{width:auto;padding:5px 9px;font-size:13px}
+#v-ideas [hidden]{display:none}#v-ideas details.guarda{margin-top:14px}#v-ideas details.guarda>summary{cursor:pointer;font-weight:700;padding:13px 16px;background:var(--card);border:1px solid var(--li);border-radius:12px}#v-ideas details.guarda[open]>summary{margin-bottom:12px}
+#tabRes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:14px 0}#tabRes .card{margin:0}#tabRes ul{margin:8px 0 0;padding:0;list-style:none}#tabRes li{padding:7px 0;border-top:1px solid var(--li);font-size:14px}#tabRes li:first-child{border-top:0}#tabRes .gr{font-size:24px;font-weight:800;line-height:1.2}
+#v-ideas .card.ide{padding:16px;margin-bottom:12px}.ide .cab{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}.ide .cab>div{flex:1;min-width:220px}.ide .cab b{font-size:17px}.ide .ver{border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700;color:#fff;background:var(--k);white-space:nowrap}
+.cels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.cel{border-radius:11px;border:1.5px solid color-mix(in srgb,var(--k) 45%,var(--card));background:color-mix(in srgb,var(--k) 13%,var(--card));padding:10px 11px;min-height:92px;font:inherit;color:var(--tx);text-align:left;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cel .p{font-size:12px;font-weight:700;color:var(--mu)}.cel .m{font-weight:800;font-size:14.5px}.cel .v{font-size:12.5px;line-height:1.4;color:var(--tx);text-decoration:none;overflow-wrap:anywhere}.cel a.v:hover{text-decoration:underline}.cel .v+.v{margin-top:3px}
+button.cel{border-style:dashed;border-color:var(--mu);background:none;cursor:pointer}button.cel:hover,button.cel:focus-visible{border-color:var(--ac);color:var(--ac)}
+[data-m="pego"]{--k:#2b8a3e}[data-m="normal"]{--k:#e0a100}[data-m="flojo"]{--k:#c92a2a}[data-m="midiendo"],[data-m="programado"]{--k:#1c7ed6}[data-m="hecho"]{--k:#7048e8}[data-m="sindato"],[data-m="pendiente"],[data-m="falta"]{--k:#868e96}
+.leye{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12.5px;color:var(--mu);margin:4px 0 12px}.leye i{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--k);margin-right:5px;vertical-align:-1px}
+.ide .av{display:flex;justify-content:space-between;font-size:13px;color:var(--mu)}.ide .pie{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:center;font-size:14px;margin-top:10px}.ide .pie select{width:auto;padding:5px 9px;font-size:13px;margin-left:auto}
+@media (max-width:640px){.cels{grid-template-columns:1fr 1fr}.ide .pie select{margin-left:0}}
 #vidForm label{font-size:13px;color:var(--mu);display:block;margin:0 0 3px}#vidForm .chk{display:flex;gap:14px;align-items:center;padding-top:22px}#vidForm .chk label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--tx)}#vidForm .chk input{width:auto}
 #v-ped h2{margin:30px 0 6px}#v-ped>div>p{margin:0 0 10px;max-width:70ch}#v-ped .card{line-height:1.55;margin-bottom:10px}#v-ped [hidden]{display:none}#pedLista details.pp,#pedCtas .card{padding:14px 16px}#pedLista details.pp{background:var(--card,transparent);border:1px solid var(--li);border-radius:14px;margin-bottom:10px;line-height:1.55}#pedLista details.pp>summary{cursor:pointer}#pedLista .nn{font-size:17px}#v-ped h4{margin:18px 0 6px;font-size:15px}#v-ped .pv{border-top:1px solid var(--li);padding:10px 0}#v-ped .pv.el{border-left:3px solid var(--ac);padding-left:10px}#v-ped .pv a,#pedCtas a{color:var(--ac);font-weight:600}#v-ped td{font-variant-numeric:tabular-nums}@media (max-width:560px){#v-ped th,#v-ped td{white-space:normal;padding:8px 7px}}#v-ped .ck{display:flex;gap:8px;align-items:center;font-weight:400}#v-ped .ck input{width:auto}
 #v-anu h2{margin:30px 0 6px}#v-anu>div>p{margin:0 0 10px;max-width:70ch}#v-anu .card{line-height:1.55;margin-bottom:10px}#v-anu [hidden]{display:none}#v-anu .eq{gap:12px;margin:10px 0}#v-anu .eq .card b{font-size:24px}#v-anu a{color:var(--ac);font-weight:600}#v-anu .chips a{text-decoration:none;color:var(--tx)}#v-anu .fila{align-items:end}
@@ -208,19 +218,26 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
  <h2>Rendimiento del contenido</h2><p class="mu">Engagement = me gusta, comentarios, guardados y compartidos sobre el alcance (Instagram) o sobre las vistas (TikTok, que no da alcance). Se compara con el período anterior; con 24 h o 7 días elegidos muestra 7 días.</p><div id="medRen" class="mu">Cargando…</div>
 </section>
 <section id="v-ideas" hidden>
- <div class="card"><div class="top"><b>Ideas virales</b><button class="b p" id="ideasYa" style="margin-left:auto">Buscar ahora</button></div><div class="mu">Se buscan solas cada 5 días en Instagram y TikTok (videos de hasta 30 días). "Viral confirmado" = 5 veces o más la mediana de los últimos videos de esa cuenta. Vistas no son ventas: se mide con comentarios "CUPO" y entradas al grupo.</div><div class="mu" id="ideasEst"></div></div>
- <div class="top"><b>Semana</b><select id="ideasSem" style="width:auto"></select></div>
- <div id="ideasRefs"></div>
- <h2>Encontradas solas</h2><div id="ideasLista"></div>
+ <div class="card"><b>Qué estamos probando</b><div class="mu">Cada idea se graba una vez con cada producto. A las 72 horas se lee cómo le fue. Con todos leídos: si pegaron 2 o más, la idea funcionó y se repite; si no pegó ninguno, se pasa a otra.</div></div>
+ <div id="tabRes"></div>
+ <div class="leye" id="tabLey"></div>
+ <div id="tabIdeas" class="mu">Cargando…</div>
+ <details class="guarda"><summary>Ideas guardadas para probar después <span class="mu" id="refsN"></span></summary>
+  <div class="top" style="margin-bottom:8px"><b>Semana</b><select id="ideasSem" style="width:auto"></select></div>
+  <div id="ideasRefs"></div></details>
+ <details class="guarda"><summary>Virales que encontró el buscador <span class="mu" id="listaN"></span></summary>
+  <div class="card"><div class="top"><b>Búsqueda automática</b><button class="b p" id="ideasYa" style="margin-left:auto">Buscar ahora</button></div><div class="mu">Se buscan solas cada 5 días en Instagram y TikTok (videos de hasta 30 días). "Viral confirmado" = 5 veces o más la mediana de los últimos videos de esa cuenta. Vistas no son ventas: se mide con comentarios "CUPO" y entradas al grupo.</div><div class="mu" id="ideasEst"></div></div>
+  <div id="ideasLista"></div></details>
 </section>
 <section id="v-vid" hidden>
- <div class="card"><div class="top"><b id="vidTit">Videos</b><span class="mu">Reels animados: qué falta hacer, qué está terminado y qué ya salió. Claude lo actualiza solo cuando termina o programa un video.</span><button class="b p" id="vidNuevo" style="margin-left:auto">+ Agregar video</button></div></div>
+ <div class="card"><div class="top"><b id="vidTit">Videos</b><span class="mu">Qué falta hacer, qué está terminado sin subir y qué ya salió. Las vistas de la cuenta principal se leen solas.</span><button class="b p" id="vidNuevo" style="margin-left:auto">+ Agregar video</button></div></div>
  <div class="eq" id="vidCuenta"></div>
  <div class="card" id="vidForm" hidden>
   <div class="top" style="margin-bottom:8px"><b id="vidFormT">Agregar video</b></div>
   <div class="fila"><div><label>Código</label><input id="vfCod" placeholder="K3"></div><div style="grid-column:span 2"><label>Título</label><input id="vfTit" placeholder="El outfit de ..."></div></div>
   <div class="fila"><div><label>Cuenta</label><select id="vfCta"><option value="moda">Moda (teimportamosmoda.arg)</option><option value="principal">Principal (te.importamos.arg)</option></select></div><div><label>Estado</label><select id="vfEst"><option value="pendiente">Pendiente</option><option value="hecho">Hecho</option><option value="publicado">Publicado</option></select></div><div><label>Terminado el</label><input id="vfHecho" type="date"></div></div>
   <div class="fila"><div><label>Publicado / programado</label><input id="vfPub" type="datetime-local"></div><div class="chk"><label><input type="checkbox" id="vfIg"> Instagram</label><label><input type="checkbox" id="vfTt"> TikTok</label></div></div>
+  <div class="fila"><div><label>Idea que prueba</label><select id="vfIdea"></select></div><div><label>Producto</label><select id="vfProd"></select></div></div>
   <div class="fila"><div><label>Archivo final</label><input id="vfArch" placeholder="C:\Users\...\Finales\ropa\K3_algo.mp4"></div></div>
   <div class="fila"><div><label>Notas</label><textarea id="vfNotas" rows="2"></textarea></div></div>
   <div class="acc"><button class="b p" id="vfGuardar">Guardar</button><button class="b" id="vfCancelar">Cancelar</button><button class="b x" id="vfBorrar" style="margin-left:auto" hidden>Borrar</button></div>
@@ -977,17 +994,63 @@ $("#v-anu").addEventListener("click", function (e) { var b = e.target.closest("[
 // ---- Ideas virales
 var IDEAS_SEM = "";
 function diaCorto(s, mas) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + mas); return d.getUTCDate() + "/" + (d.getUTCMonth() + 1); }
+var REFS = null, TAB = { ideas: [], videos: [], bases: {}, productos: [] };
+var PRN = { mallas: "Mallas", remeras: "Remeras", zapatillas: "Zapatillas", otro: "Otro producto" };
+var MAR = { pego: "Pegó", normal: "Normal", flojo: "Flojo", midiendo: "Midiendo", programado: "Programado", hecho: "Listo, sin subir", sindato: "Publicado", pendiente: "Anotado para grabar" };
+var VEI = { falta: ["#c2410c", "En prueba"], subir: ["#7048e8", "Falta subir"], midiendo: ["#1971c2", "Midiendo"], mirar: ["#5c636a", "Decidilo vos"], gano: ["#2b8a3e", "Funcionó"], dudosa: ["#8a6400", "Pegó uno solo"], perdio: ["#c92a2a", "No funcionó"], funciono: ["#2b8a3e", "Funcionó"], no: ["#c92a2a", "Descartada"], pausa: ["#5c636a", "En pausa"] };
+function enPrueba(ref) { return TAB.ideas.some(function (i) { return i.ref === ref; }); }
+function enLista(l) { l = l.map(function (p) { return PRN[p].toLowerCase(); }); return l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " y " + l[l.length - 1]; }
+function tabLinea(v) {
+  var n = [v.ig ? plata(v.ig.vistas) + " en Instagram" : "", v.tt ? plata(v.tt.vistas) + " en TikTok" : ""].filter(Boolean).join(", "), u = v.ig ? v.ig.link : v.tt ? v.tt.link : "";
+  var t = esc(v.titulo) + (n ? ": " + n : v.marca === "programado" ? ": sale el " + vidFecha(v.publicado) : v.marca === "hecho" ? ": sin subir" : "");
+  return u ? '<a class="v" href="' + esc(u) + '" target="_blank" rel="noopener">' + t + "</a>" : '<span class="v">' + t + "</span>";
+}
+function tabQueHacer(i) {
+  if (i.estado === "falta") return "<b>Te falta grabar:</b> " + enLista(i.faltan) + ".";
+  if (i.estado === "subir") return "Ya está todo grabado. Falta que salga: " + enLista(i.enCola) + ".";
+  if (i.estado === "midiendo") return "Ya está todo grabado. Esperá a que el último cumpla 72 horas para decidir.";
+  if (i.estado === "mirar") return "Salieron todos, pero las vistas de esta cuenta no se leen solas. Miralas y decidí.";
+  if (i.estado === "gano") return "Pegaron " + i.pegaron + " de " + i.leidos + ". Repetila con más productos.";
+  if (i.estado === "dudosa") return "Pegó 1 de " + i.leidos + ". Hacé otro igual al que pegó antes de decidir.";
+  if (i.estado === "perdio") return "Se leyeron " + i.leidos + " videos y ninguno pegó. Pasá a otra idea.";
+  return i.nota ? esc(i.nota) : "Cerrada.";
+}
+function tabCelda(c) {
+  if (c.marca === "falta") return '<button class="cel" data-m="falta" data-pr="' + c.producto + '"><span class="p">' + PRN[c.producto] + '</span><span class="m">Falta grabar</span><span class="v">Tocá para anotarlo</span></button>';
+  var vs = c.videos.map(function (x) { return TAB.videos.filter(function (v) { return v.codigo === x; })[0]; });
+  return '<div class="cel" data-m="' + c.marca + '"><span class="p">' + PRN[c.producto] + '</span><span class="m">' + MAR[c.marca] + "</span>" + vs.slice(0, 4).map(tabLinea).join("") + (vs.length > 4 ? '<span class="v">y ' + (vs.length - 4) + " más</span>" : "") + "</div>";
+}
+function pintarTab(d) {
+  if (!d || d.error || !d.ideas) { $("#tabIdeas").textContent = d && d.error ? d.error : "No pude leer el tablero."; return; }
+  TAB = d; VID = d.videos || []; var por = {}, n = 0, b = d.bases || {};
+  d.ideas.forEach(function (i) { if (!i.decision) i.faltan.forEach(function (p) { (por[p] = por[p] || []).push(i.titulo); n++; }); });
+  var cola = d.videos.filter(function (v) { return v.marca === "programado" || v.marca === "hecho"; }).sort(function (x, y) { return (x.marca === "hecho") - (y.marca === "hecho") || x.publicado.localeCompare(y.publicado); });
+  $("#tabRes").innerHTML = '<div class="card"><div class="mu">Te falta grabar</div><div class="gr">' + n + (n === 1 ? " video" : " videos") + "</div><ul>" + d.productos.filter(function (p) { return por[p]; }).map(function (p) { return "<li><b>" + PRN[p] + " (" + por[p].length + "):</b> " + por[p].map(esc).join(" · ") + "</li>"; }).join("") + "</ul></div>" +
+    '<div class="card"><div class="mu">Terminados que todavía no salieron</div><div class="gr">' + cola.length + (cola.length === 1 ? " video" : " videos") + "</div><ul>" + cola.map(function (v) { return "<li><b>" + (v.marca === "programado" ? vidFecha(v.publicado) : "Sin programar") + "</b> · " + esc(v.titulo) + ' <span class="mu">(' + (v.cuenta === "moda" ? "Moda" : "Principal") + ")</span></li>"; }).join("") + "</ul></div>";
+  $("#tabLey").innerHTML = [["pego", "Pegó: 1,5 veces lo normal o más"], ["normal", "Normal"], ["flojo", "Flojo: menos de 0,7"], ["midiendo", "Midiendo o programado"], ["hecho", "Listo, sin subir"], ["falta", "Falta grabar"]].map(function (x) { return '<span data-m="' + x[0] + '"><i></i>' + x[1] + "</span>"; }).join("") + (b.ig ? "<span>Lo normal de la cuenta principal: " + plata(b.ig) + " vistas en Instagram" + (b.tiktok ? " y " + plata(b.tiktok) + " en TikTok" : "") + "</span>" : "");
+  $("#tabIdeas").className = ""; $("#tabIdeas").innerHTML = d.ideas.map(function (i) { var ve = VEI[i.estado];
+    return '<div class="card ide" data-i="' + esc(i.clave) + '"><div class="cab"><div><b>' + esc(i.titulo) + '</b><div class="mu">' + esc(i.que) + '</div><div class="mu">Desde el ' + vidFecha(i.desde) + " · " + i.videos + (i.videos === 1 ? " video" : " videos") + (i.link ? ' · <a href="' + esc(i.link) + '" target="_blank" rel="noopener" style="color:var(--ac);font-weight:600">Ver el viral</a>' : "") + '</div></div><span class="ver" style="--k:' + ve[0] + '">' + ve[1] + "</span></div>" +
+      '<div class="cels">' + i.celdas.map(tabCelda).join("") + '</div><div class="av"><span>Productos grabados</span><span>' + i.listos + " de " + i.total + "</span></div>" + barra(i.listos, i.total) +
+      '<div class="pie"><span>' + tabQueHacer(i) + '</span><select data-dec aria-label="Decisión sobre la idea">' + [["", "Decisión: automática"], ["funciono", "Funcionó, repetirla"], ["no", "No funcionó, descartarla"], ["pausa", "En pausa"]].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === (i.decision || "") ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></div></div>"; }).join("") || '<div class="vacio">Todavía no hay ideas en prueba.</div>';
+  if (REFS) pintarRefs(REFS);
+}
+$("#tabIdeas").addEventListener("click", function (e) { var b = e.target.closest("[data-pr]"); if (!b) return;
+  var i = b.closest("[data-i]").dataset.i, p = b.dataset.pr, t = TAB.ideas.filter(function (x) { return x.clave === i; })[0], moda = TAB.videos.some(function (v) { return v.idea === i && v.cuenta === "moda"; });
+  ver(moda ? "vidm" : "vidp"); vidAbrir(""); $("#vfCod").value = i + "_" + p.slice(0, 3).toUpperCase(); $("#vfTit").value = t.titulo + " · " + PRN[p]; vidSelects(i, p); });
+$("#tabIdeas").addEventListener("change", function (e) { var s = e.target.closest("[data-dec]"); if (!s) return; api("videos", { accion: "idea", clave: s.closest("[data-i]").dataset.i, decision: s.value }).then(function (d) { toast(d.ok ? "Guardado" : d.error); pintarTab(d.ok ? d : TAB); }); });
+$("#ideasRefs").addEventListener("click", function (e) { var b = e.target.closest("[data-probar]"); if (!b) return; var v = REFS.refs.filter(function (x) { return x.n === +b.dataset.probar; })[0];
+  api("videos", { accion: "idea", clave: "I" + REFS.semana.slice(2).replace(/-/g, "") + "_" + v.n, titulo: v.titulo, que: v.copiar.slice(0, 200), ref: REFS.semana + ":" + v.n, link: v.link }).then(function (d) { if (!d.ok) { toast(d.error); return; } toast("Quedó en el tablero"); pintarTab(d); }); });
 function pintarRefs(d) {
-  var g = "";
+  var g = ""; REFS = d; $("#refsN").textContent = "(" + d.refs.length + ")";
   $("#ideasSem").innerHTML = d.semanas.map(function (s) { return '<option value="' + s + '"' + (s === d.semana ? " selected" : "") + ">Del " + diaCorto(s, 0) + " al " + diaCorto(s, 6) + "</option>"; }).join("");
   $("#ideasRefs").innerHTML = d.refs.map(function (v) { var h = v.grupo !== g ? "<h2>" + esc(g = v.grupo) + "</h2>" : "";
-    return h + '<div class="card"><div class="top"><span class="tag">' + v.n + "</span><b>" + esc(v.titulo) + '</b></div><div style="margin:6px 0">' + (v.link ? '<a class="b p" href="' + esc(v.link) + '" target="_blank" rel="noopener">▶ Ver referencia</a> ' : "") + '<span class="mu">' + esc(v.ref) + (v.link ? "" : " (sin link)") + "</span></div>" +
+    return h + '<div class="card"><div class="top"><span class="tag">' + v.n + "</span><b>" + esc(v.titulo) + '</b></div><div style="margin:6px 0">' + (v.link ? '<a class="b p" href="' + esc(v.link) + '" target="_blank" rel="noopener">▶ Ver referencia</a> ' : "") + '<span class="mu">' + esc(v.ref) + (v.link ? "" : " (sin link)") + "</span>" + (enPrueba(d.semana + ":" + v.n) ? ' <span class="tag">En el tablero</span>' : ' <button class="b" data-probar="' + v.n + '">Empezar a probar</button>') + "</div>" +
       (v.prueba ? '<div class="mu">Prueba: ' + esc(v.prueba) + "</div>" : "") + '<div class="nota"><b>Para nosotros:</b> ' + esc(v.copiar) + "</div>" + (v.extra ? '<div class="mu">' + esc(v.extra) + "</div>" : "") + "</div>"; }).join("") +
     (d.notas ? '<div class="card"><b>Antes de usar los guiones</b><div class="cons">' + esc(d.notas) + "</div></div>" : "");
 }
-$("#ideasSem").onchange = function () { IDEAS_SEM = this.value; cargarIdeas(); };
+$("#ideasSem").onchange = function () { IDEAS_SEM = this.value; api("med/ideas?s=" + IDEAS_SEM).then(pintarIdeas); };
 function pintarIdeas(d) {
-  pintarRefs(d);
+  pintarRefs(d); $("#listaN").textContent = "(" + d.lista.length + ")";
   var u = d.ultimo || {};
   $("#ideasEst").innerHTML = d.corriendo ? "Buscando ahora… (tarda unos minutos)" : d.pedido ? "Pedido anotado: arranca en un par de minutos." : u.ts ? (u.error ? "Última búsqueda: " + esc(u.error) : "Última búsqueda " + fechaHoraM(u.ts) + ": " + (u.leidos || 0) + " videos mirados, " + (u.guardados || 0) + " ideas, USD " + (u.costo || 0).toFixed(2)) + ((u.fallas || []).length ? "<br>Fallas: " + esc(u.fallas.join(" · ")) : "") : "Todavía no corrió.";
   $("#ideasLista").innerHTML = '<div class="vir">' + d.lista.map(function (v) { return '<div class="card"><div class="top"><span class="tag">' + (v.red === "tiktok" ? "TikTok" : "Instagram") + '</span><span class="tag">' + (v.confirmado ? "Viral confirmado" : "Candidato") + '</span><span class="mu">#' + esc(v.tema) + " · " + fechaHoraM(v.ts) + "</span></div>" +
@@ -995,7 +1058,8 @@ function pintarIdeas(d) {
     "<div><b>" + plata(v.vistas) + "</b> vistas" + (v.veces ? " · " + String(v.veces).replace(".", ",") + "× su mediana" : " · mediana sin confirmar") + (v.compartidos ? " · " + plata(v.compartidos) + " compartidos" : "") + (v.guardados ? " · " + plata(v.guardados) + " guardados" : "") + (v.claude ? " · dice Claude" : "") + "</div>" +
     '<div class="mu">' + esc((v.texto || "").slice(0, 160)) + "</div>" + '<div class="nota"><b>Para nosotros:</b> ' + (v.angulo ? esc(v.angulo) : "el ángulo se está escribiendo.") + "</div></div>"; }).join("") + "</div>";
 }
-function cargarIdeas() { api("med/ideas" + (IDEAS_SEM ? "?s=" + IDEAS_SEM : "")).then(pintarIdeas).catch(function () { $("#ideasEst").textContent = "No pude leer las ideas."; }); }
+function cargarTab() { api("videos").then(pintarTab).catch(function () { $("#tabIdeas").textContent = "No pude leer el tablero."; }); }
+function cargarIdeas() { cargarTab(); api("med/ideas" + (IDEAS_SEM ? "?s=" + IDEAS_SEM : "")).then(pintarIdeas).catch(function () { $("#ideasEst").textContent = "No pude leer las ideas."; }); }
 $("#ideasYa").onclick = function () { if (!confirm("Una búsqueda gasta unos USD 0,45 de los 5 del mes. ¿La lanzo?")) return; api("med/ideas", { accion: "buscar" }).then(pintarIdeas); };
 // ---- Videos (produccion.js): pendientes, hechos y publicados
 var VID = [], VID_C = "moda", VID_F = "", VID_ED = null, VID_PUB0 = "";
@@ -1004,7 +1068,7 @@ function vidFecha(s) { if (!s) return ""; var d = s.slice(8, 10) + "/" + s.slice
 function vidCuando(s) { var t = Date.parse(s.length === 10 ? s + "T23:59:00-03:00" : s); return t > Date.now() ? "Programado para el " : "Publicado el "; }
 function pintarVid(d) {
   if (!d || d.error) { var m = d && d.error ? (/row write limit/.test(d.error) ? "La base (D1) llegó al tope gratis de escrituras del día. Vuelve a andar a las 21:00 (hora de Argentina)." : d.error) : "No pude guardar"; toast(m); if (!VID.length) { $("#vidLista").className = "card mu"; $("#vidLista").textContent = m; } return; }
-  VID = d.videos || [];
+  VID = d.videos || []; if (d.ideas) TAB = d;
   var deC = VID.filter(function (v) { return v.cuenta === VID_C; }), n = function (e) { return deC.filter(function (v) { return v.estado === e; }).length; };
   $("#vidTit").textContent = VID_C === "principal" ? "Videos · cuenta principal (te.importamos.arg)" : "Videos · cuenta de moda (teimportamosmoda.arg)";
   $("#vidCuenta").innerHTML = ["", "pendiente", "hecho", "publicado"].map(function (e) { return '<div class="card' + (VID_F === e ? " on" : "") + '" data-f="' + e + '"><div class="kp">' + (e ? VID_EST[e] + "s" : "Todos") + "</div><b>" + (e ? n(e) : deC.length) + "</b></div>"; }).join("");
@@ -1012,7 +1076,7 @@ function pintarVid(d) {
   $("#vidLista").className = "";
   $("#vidLista").innerHTML = l.map(function (v) {
     return '<div class="card vv" data-e="' + v.estado + '" data-c="' + esc(v.codigo) + '"><div class="top"><span class="tag est-t">' + VID_EST[v.estado] + "</span><b>" + esc(v.codigo) + (v.titulo ? " · " + esc(v.titulo) : "") + "</b></div>" +
-      '<div class="dat">' + (v.hecho ? "<span>Terminado el " + vidFecha(v.hecho) + "</span>" : "") + (v.estado === "publicado" && v.publicado ? "<span>" + vidCuando(v.publicado) + vidFecha(v.publicado) + (v.redes.length ? " en " + v.redes.map(function (r) { return VID_RED[r] || r; }).join(" y ") : "") + "</span>" : "") + "</div>" +
+      '<div class="dat">' + (v.hecho ? "<span>Terminado el " + vidFecha(v.hecho) + "</span>" : "") + (v.estado === "publicado" && v.publicado ? "<span>" + vidCuando(v.publicado) + vidFecha(v.publicado) + (v.redes.length ? " en " + v.redes.map(function (r) { return VID_RED[r] || r; }).join(" y ") : "") + "</span>" : "") + (v.ig ? "<span>" + plata(v.ig.vistas) + " vistas en Instagram</span>" : "") + (v.tt ? "<span>" + plata(v.tt.vistas) + " en TikTok</span>" : "") + (v.idea ? '<span class="mu">Idea: ' + esc((TAB.ideas.filter(function (i) { return i.clave === v.idea; })[0] || { titulo: v.idea }).titulo) + (v.producto ? " · " + PRN[v.producto] : "") + "</span>" : "") + "</div>" +
       (v.archivo ? '<div class="arch" data-arch="' + esc(v.archivo) + '" title="Copiar la ruta">' + esc(v.archivo) + "</div>" : "") + (v.notas ? '<div class="nota">' + esc(v.notas) + "</div>" : "") +
       '<div class="acc"><select data-est>' + ["pendiente", "hecho", "publicado"].map(function (e) { return '<option value="' + e + '"' + (e === v.estado ? " selected" : "") + ">" + VID_EST[e] + "</option>"; }).join("") + '</select><button class="b" data-ed>Editar</button></div></div>';
   }).join("") || '<div class="vacio">No hay videos ' + (VID_F ? VID_EST[VID_F].toLowerCase() + "s" : "cargados") + ".</div>";
@@ -1035,13 +1099,18 @@ $("#vidLista").addEventListener("change", function (e) {
   }
   api("videos", body).then(function (d) { if (d.ok) toast(c + ": " + VID_EST[s.value]); pintarVid(d); if (!d.ok) cargarVid(); });
 });
+function vidSelects(i, p) {
+  $("#vfIdea").innerHTML = '<option value="">Ninguna</option>' + TAB.ideas.map(function (x) { return '<option value="' + esc(x.clave) + '">' + esc(x.titulo) + "</option>"; }).join("");
+  $("#vfProd").innerHTML = '<option value="">Sin producto</option>' + Object.keys(PRN).map(function (x) { return '<option value="' + x + '">' + PRN[x] + "</option>"; }).join("");
+  $("#vfIdea").value = i || ""; $("#vfProd").value = p || "";
+}
 function vidAbrir(c) {
   var v = VID.filter(function (x) { return x.codigo === c; })[0] || { codigo: "", titulo: "", cuenta: VID_C, estado: "pendiente", hecho: "", publicado: "", redes: [], archivo: "", notas: "" };
   VID_ED = c || null; VID_PUB0 = v.publicado || "";
   $("#vidFormT").textContent = c ? "Editar " + c : "Agregar video";
   $("#vfCod").value = v.codigo; $("#vfCod").disabled = !!c; $("#vfTit").value = v.titulo; $("#vfCta").value = v.cuenta; $("#vfEst").value = v.estado;
   $("#vfHecho").value = (v.hecho || "").slice(0, 10); $("#vfPub").value = v.publicado ? (v.publicado.length > 10 ? v.publicado.slice(0, 16) : v.publicado + "T12:00") : "";
-  $("#vfIg").checked = v.redes.indexOf("ig") >= 0; $("#vfTt").checked = v.redes.indexOf("tiktok") >= 0; $("#vfArch").value = v.archivo; $("#vfNotas").value = v.notas;
+  $("#vfIg").checked = v.redes.indexOf("ig") >= 0; $("#vfTt").checked = v.redes.indexOf("tiktok") >= 0; $("#vfArch").value = v.archivo; $("#vfNotas").value = v.notas; vidSelects(v.idea, v.producto);
   $("#vfBorrar").hidden = !c; $("#vidForm").hidden = false; $("#vidForm").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 $("#vidNuevo").onclick = function () { vidAbrir(""); };
@@ -1051,7 +1120,7 @@ $("#vfGuardar").onclick = function () {
   var pub = $("#vfPub").value, p0 = VID_PUB0;
   var pubOut = !pub ? "" : p0 && (p0.length > 10 ? p0.slice(0, 16) : p0 + "T12:00") === pub ? p0 : pub + "-03:00";
   var body = { accion: VID_ED ? "editar" : "agregar", codigo: VID_ED || $("#vfCod").value, titulo: $("#vfTit").value, cuenta: $("#vfCta").value, estado: $("#vfEst").value, hecho: $("#vfHecho").value, publicado: pubOut,
-    redes: [$("#vfIg").checked ? "ig" : "", $("#vfTt").checked ? "tiktok" : ""].filter(Boolean), archivo: $("#vfArch").value, notas: $("#vfNotas").value };
+    redes: [$("#vfIg").checked ? "ig" : "", $("#vfTt").checked ? "tiktok" : ""].filter(Boolean), archivo: $("#vfArch").value, notas: $("#vfNotas").value, idea: $("#vfIdea").value, producto: $("#vfProd").value };
   api("videos", body).then(function (d) { if (d.ok) { $("#vidForm").hidden = true; toast("Guardado"); } pintarVid(d); });
 };
 var INI = (location.hash || "").slice(1); if (INI === "ag") INI = "mesa"; if (INI === "vid") INI = "vidm";
