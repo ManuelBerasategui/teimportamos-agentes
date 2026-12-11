@@ -118,37 +118,69 @@ const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedid
 const claves = (t) => new Set(norm(t).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMUNES.has(w)));
 const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
 
-export async function grupos(env, dias, ahora = Date.now()) {
-  const desde = ahora - dias * DIA;
-  const env_ = await todas(env, "SELECT m.id, m.conv, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=1 AND m.yo=1 AND m.hist=0 ORDER BY m.ts LIMIT 3000", desde);
-  const conRe = "SELECT m.conv, m.texto, m.ts, m.re, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.yo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.ts LIMIT 20000";
-  const priv = await todas(env, conRe, desde).catch(() => todas(env, conRe.replace("m.re,", "NULL AS re,"), desde));
+// "(image) texto" o "(image)" solo: así guarda el lector las fotos y los archivos
+const RE_MEDIA = /^\((image|video|gif|document|archivo|audio|ptt|sticker|ubicación|contacto)\)\s*/i;
+const JUNTO = 5 * 60e3;   // una foto mandada aparte hasta 5 minutos antes o después del texto es parte de ese mensaje
+
+// Junta cada mensaje nuestro a los grupos con quienes escribieron por privado después. La usan Medidores y mensajes.js
+export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 20000, excluidos = [] } = {}) {
+  const fuera = new Set(excluidos), todosLosGrupos = new Map();
+  const crudos = await todas(env, "SELECT m.id, m.conv, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=1 AND m.yo=1 AND m.hist=0 ORDER BY m.ts LIMIT ?", desde, maxGrupos);
+  const conRe = "SELECT m.conv, m.texto, m.ts, m.re, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.yo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.ts LIMIT ?";
+  const priv = await todas(env, conRe, desde, maxPriv).catch(() => todas(env, conRe.replace("m.re,", "NULL AS re,"), desde, maxPriv));
   // El mismo texto mandado a varios grupos el mismo día es UN mensaje
-  const msgs = new Map(), porStanza = new Map(), porGrupo = new Map();
-  for (const m of env_) {
-    const k = diaAR(m.ts) + "|" + (norm(m.texto).slice(0, 120) || m.id);
-    const x = msgs.get(k) || { ts: m.ts, texto: corto(m.texto, 200), grupos: new Set(), claves: claves(m.texto), respuestas: new Map() };
+  const msgs = new Map(), porStanza = new Map(), porGrupo = new Map(), ultimo = new Map(), sueltas = new Map();
+  let envios = 0;
+  const anotar = (m, texto, media) => {
+    const k = diaAR(m.ts) + "|" + (norm(texto).slice(0, 120) || (media ? "foto:" + m.conv : m.id));
     const g = m.nombre || "Grupo sin nombre";
-    x.grupos.add(g); msgs.set(k, x); porStanza.set(stanza(m.id), x); porGrupo.set(g, (porGrupo.get(g) || 0) + 1);
+    const x = msgs.get(k) || { ts: m.ts, texto: corto(texto || m.texto, 200), completo: texto, foto: false, grupos: new Set(), claves: claves(texto), respuestas: new Map() };
+    if (media) x.foto = true;
+    x.grupos.add(g); msgs.set(k, x); porStanza.set(stanza(m.id), x); porGrupo.set(g, (porGrupo.get(g) || 0) + 1); envios++;
+    return x;
+  };
+  const pegar = (m, x) => { x.foto = true; porStanza.set(stanza(m.id), x); };
+  for (const m of crudos) {
+    const g = m.nombre || "Grupo sin nombre"; todosLosGrupos.set(g, (todosLosGrupos.get(g) || 0) + 1);
+    if (fuera.has(g)) continue;
+    const tipo = RE_MEDIA.exec(String(m.texto || ""))?.[1]?.toLowerCase(), texto = String(m.texto || "").replace(RE_MEDIA, "").trim(), media = /^(image|video|gif|document|archivo)$/.test(tipo || "");
+    if (!texto && media) {
+      const u = ultimo.get(m.conv);
+      if (u && m.ts - u.ts <= JUNTO) pegar(m, u.x); else sueltas.set(m.conv, [...(sueltas.get(m.conv) || []), m]);
+      continue;
+    }
+    const x = anotar(m, texto, media);
+    for (const s of sueltas.get(m.conv) || []) { if (m.ts - s.ts <= JUNTO) pegar(s, x); else anotar(s, "", true); }
+    sueltas.delete(m.conv); ultimo.set(m.conv, { ts: m.ts, x });
   }
-  const lista = [...msgs.values()];
+  for (const l of sueltas.values()) for (const s of l) anotar(s, "", true);
+  const lista = [...msgs.values()].sort((a, b) => a.ts - b.ts);
   const frec = new Map(); for (const x of lista) for (const w of x.claves) frec.set(w, (frec.get(w) || 0) + 1);
   for (const p of priv) {
-    const citado = p.re && porStanza.get(p.re);
-    if (citado) { citado.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true }); continue; }
+    const citado = p.re && porStanza.get(p.re), pide = pideRespuesta(p.texto) !== false;
+    if (citado) { const r = citado.respuestas.get(p.conv); citado.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true, ts: r?.ts ?? p.ts, pide: pide || !!r?.pide }); continue; }
     // Probable: dentro de las 24 h nombra algo propio de ese mensaje (una palabra que casi no aparece en los otros). Se le atribuye al más reciente.
-    const w = claves(p.texto);
+    const w = claves(String(p.texto || "").replace(RE_MEDIA, ""));
     for (let i = lista.length - 1; i >= 0; i--) {
       const x = lista[i];
       if (x.ts > p.ts) continue;
       if (p.ts - x.ts > DIA) break;
-      if ([...w].some((k) => x.claves.has(k) && frec.get(k) <= Math.max(3, lista.length * 0.1))) { if (!x.respuestas.has(p.conv)) x.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: false }); break; }
+      if ([...w].some((k) => x.claves.has(k) && frec.get(k) <= Math.max(3, lista.length * 0.1))) {
+        const r = x.respuestas.get(p.conv);
+        if (!r) x.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: false, ts: p.ts, pide }); else if (pide) r.pide = true;
+        break;
+      }
     }
   }
+  return { lista, envios, porGrupo, todosLosGrupos: [...todosLosGrupos].map(([grupo, n]) => ({ grupo, n })).sort((a, b) => b.n - a.n), cortado: crudos.length >= maxGrupos || priv.length >= maxPriv };
+}
+
+export async function grupos(env, dias, ahora = Date.now()) {
+  const { lista, envios, porGrupo } = await atribuirGrupos(env, ahora - dias * DIA);
   return {
-    enviados: lista.length, envios: env_.length, contestados: lista.filter((x) => x.respuestas.size).length,
+    enviados: lista.length, envios, contestados: lista.filter((x) => x.respuestas.size).length,
     porGrupo: [...porGrupo].map(([grupo, n]) => ({ grupo, n })).sort((a, b) => b.n - a.n),
-    mensajes: lista.reverse().slice(0, 60).map((x) => ({ ts: x.ts, texto: x.texto, grupos: [...x.grupos], respuestas: [...x.respuestas.values()] })),
+    mensajes: lista.reverse().slice(0, 60).map((x) => ({ ts: x.ts, texto: x.texto, grupos: [...x.grupos], respuestas: [...x.respuestas.values()].map(({ conv, nombre, texto, exacta }) => ({ conv, nombre, texto, exacta })) })),
   };
 }
 

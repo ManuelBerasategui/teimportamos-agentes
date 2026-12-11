@@ -13,6 +13,7 @@
 // ============================================================================
 
 import { esquemaAlDia, marcarEsquema } from "./esquema.js";
+import { aprendido } from "./mensajes.js";
 const AR = 3 * 3600e3;
 const diaAR = (ts = Date.now()) => new Date(ts - AR).toISOString().slice(0, 10);
 const fecha = (ts) => new Date(ts - AR).toISOString().slice(5, 10).split("-").reverse().join("/");
@@ -113,7 +114,7 @@ async function contexto(env, dia) {
   const corregidos = prev.filter((p) => p.estado === "enviado" && p.final && norm(p.final) !== norm(p.texto)).slice(0, 6).map((p) => ({ propuesto: p.texto.slice(0, 500), mandado: p.final.slice(0, 500) }));
   const descartados = prev.filter((p) => p.estado === "descartado").slice(0, 12).map((p) => `${p.tipo}: ${p.producto}`);
   const usados = prev.filter((p) => p.dia >= diaAR(ahora - 5 * 86400e3)).map((p) => p.producto);
-  return { estilo, ult: ult.slice(0, 40), reportes, pedidos: pedidos.filter((p) => !RE_PROHIBIDO.test(p.producto)), preguntasGrupos: preguntasGrupos.map((x) => x.texto.slice(0, 200)).filter((t) => !RE_PROHIBIDO.test(t)), mem: mem.map((m) => m.texto), corregidos, descartados, usados };
+  return { estilo, ult: ult.slice(0, 40), reportes, pedidos: pedidos.filter((p) => !RE_PROHIBIDO.test(p.producto)), preguntasGrupos: preguntasGrupos.map((x) => x.texto.slice(0, 200)).filter((t) => !RE_PROHIBIDO.test(t)), mem: mem.map((m) => m.texto), pruebas: await aprendido(env), corregidos, descartados, usados };
 }
 
 const MANUAL_GRUPOS = `
@@ -155,6 +156,8 @@ REPORTES DEL 805 (diarios y semanal): ${JSON.stringify(c.reportes).slice(0, 6000
 LO MÁS PEDIDO POR PRIVADO (7 días, chats por producto): ${JSON.stringify(c.pedidos)}
 LO QUE PREGUNTAN EN LOS GRUPOS (7 días): ${JSON.stringify(c.preguntasGrupos).slice(0, 3000)}
 MEMORIA DEL AGENTE (indicaciones del dueño): ${JSON.stringify(c.mem).slice(0, 2000)}
+LO QUE YA COMPROBAMOS QUE TRAE O NO TRAE CONSULTAS (respetalo, salvo que choque con las REGLAS): ${JSON.stringify(c.pruebas.comprobado).slice(0, 3000)}${c.pruebas.enCurso ? `
+PRUEBA EN CURSO: ${JSON.stringify(c.pruebas.enCurso)}. Que la mitad de los mensajes de hoy la cumpla y la otra mitad no, así se puede comparar.` : ""}
 CORRECCIONES DEL EQUIPO (propuesto → lo que mandaron de verdad): ${JSON.stringify(c.corregidos).slice(0, 3500)}
 DESCARTADOS: ${JSON.stringify(c.descartados)}
 

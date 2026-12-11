@@ -70,13 +70,15 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 #v-vid .eq{margin-bottom:12px}#v-vid .eq .card{cursor:pointer}#v-vid .eq .card.on{outline:2px solid var(--ac)}#v-vid .vv{border-left:4px solid var(--k,var(--li))}#v-vid .vv[data-e="pendiente"]{--k:var(--warn)}#v-vid .vv[data-e="hecho"]{--k:#1c7ed6}#v-vid .vv[data-e="publicado"]{--k:var(--ok)}
 #v-vid .vv .top b{font-size:16px}#v-vid .est-t{color:#fff;background:var(--k)}#v-vid .arch{font:12.5px ui-monospace,Consolas,monospace;color:var(--mu);word-break:break-all;cursor:pointer;margin-top:6px}#v-vid .arch:hover{color:var(--ac)}#v-vid .dat{margin-top:6px;font-size:13.5px;display:flex;gap:14px;flex-wrap:wrap}#v-vid .acc select{width:auto;padding:5px 9px;font-size:13px}
 #vidForm label{font-size:13px;color:var(--mu);display:block;margin:0 0 3px}#vidForm .chk{display:flex;gap:14px;align-items:center;padding-top:22px}#vidForm .chk label{display:inline-flex;gap:5px;align-items:center;margin:0;color:var(--tx)}#vidForm .chk input{width:auto}
+#v-msj h2{margin:30px 0 6px}#v-msj>div>p{margin:0 0 10px;max-width:70ch}#v-msj .card{line-height:1.55}#msjTop .card,#msjHist .card{margin-bottom:10px}#v-msj .eq{gap:12px;margin:12px 0}#v-msj .eq .card b{font-size:24px}#v-msj [hidden]{display:none}#v-msj td{vertical-align:top;font-variant-numeric:tabular-nums}#v-msj .tw td:first-child{white-space:normal;min-width:130px}#msjTop .tx{white-space:pre-wrap;overflow-wrap:anywhere;max-height:7.8em;overflow:hidden;margin:6px 0}#msjTop .tx.ab{max-height:none}#msjTop .nn{font-size:18px}#msjPru .tri{margin:10px 0}#msjGru label{display:flex;gap:10px;align-items:center;margin:0;padding:6px 0;font-weight:400}#msjGru input{width:auto;flex:none}
+@media (max-width:560px){#v-msj th,#v-msj td{padding:8px 6px;white-space:normal}#v-msj .tw td:first-child{min-width:104px}}
 #v-sem [hidden]{display:none}@media (max-width:560px){#v-sem th:nth-child(3),#v-sem td:nth-child(3){display:none}#v-sem .tw td:last-child{width:100px}#v-sem th,#v-sem td{padding:8px 7px;white-space:normal}#v-sem .tw td:first-child{min-width:96px}#v-sem .tw td input{width:78px}}
 #v-sem h3{margin:18px 0 8px;font-size:16px}#v-sem td{vertical-align:top;font-variant-numeric:tabular-nums}#v-sem td:first-child{white-space:normal;min-width:150px}#v-sem td:last-child{white-space:normal;width:210px}#v-sem td input{width:110px;text-align:right;padding:6px 9px}#v-sem>div>p{margin:0 0 10px;max-width:70ch}
 .semc{font-size:12.5px;font-weight:600;color:var(--mu)}.semc.si{color:var(--ok)}.semc.no{color:var(--bad)}.semp{border:0;background:none;color:var(--ac);font:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:4px 0;text-decoration:underline}
 .semq{display:flex;gap:10px;align-items:flex-start;padding:7px 0;cursor:pointer}.semq input{width:auto;margin-top:5px}#semAna label{font-size:13.5px;font-weight:600;display:block;margin:12px 0 4px}#semVid ul{padding-left:0;list-style:none}#semVid li{margin-top:8px}#semVid a{color:var(--ac)}
 </style></head><body>
 <header><div class="hw"><div class="logo"><i></i>TE <span>IMPORTAMOS</span></div>
-<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="sem">Semana</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
+<nav id="tabs"><button data-v="mesa" class="on">Agentes</button><button data-v="sem">Semana</button><button data-v="msj">Mensajes</button><button data-v="med">Medidores</button><button data-v="ideas">Ideas virales</button><button data-v="vidm">Videos Moda</button><button data-v="vidp">Videos Principal</button><button data-v="hoy">Hoy</button><button data-v="chats">Chats y ventas</button><button data-v="cot">Cotizar</button><button data-v="ml">Mercado Libre</button><button data-v="num">Números</button><button data-v="prosp">Prospección</button><button data-v="links">Links</button></nav>
 <a class="b p web" href="/panel/web" title="Visitas, búsquedas, categorías y clics a WhatsApp de la página (PostHog)">📈 ESTADÍSTICAS WEB</a><a class="viejo" href="/panel/viejo">panel viejo</a></div></header>
 <div id="lectorCaido" class="lector-caido" hidden></div>
 <main>
@@ -151,6 +153,18 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
    <div class="acc" id="semBot"><button class="b p" id="semAprobar">Aprobar informe</button><button class="b" id="semGuardar">Guardar borrador</button></div>
    <div class="acc" id="semBot2" hidden><button class="b p" id="semCopiar">Copiar para WhatsApp</button><button class="b" id="semReabrir">Corregir</button></div>
   </div>
+ </div>
+</section>
+<section id="v-msj" hidden>
+ <div class="seg" id="msjPer"><button data-d="30" class="on">30 días</button><button data-d="60">60 días</button></div>
+ <div class="mu" id="msjEst">Cargando…</div>
+ <div id="msjCuerpo" hidden>
+  <div id="msjAvisos"></div><div class="eq" id="msjRes"></div>
+  <h2>Los mensajes que más consultas trajeron</h2><p class="mu">"Citó" es seguro. "Probable" es alguien que en las 24 h siguientes nombró el mismo producto por privado.</p><div id="msjTop"></div><button class="b" id="msjMas" hidden>Ver más</button>
+  <h2>Prueba en curso</h2><div class="card" id="msjPru"></div>
+  <h2>Qué tienen los que traen consultas</h2><p class="mu">Personas que escribieron por privado, en promedio por mensaje: los que tienen eso contra los que no. Son pistas, no pruebas: para confirmar una, tocá Probar.</p><div id="msjCmp"></div>
+  <h2>Lo que ya probamos</h2><p class="mu">Lo que sirve y lo que no lo usa el que propone los mensajes del día.</p><div id="msjHist"></div>
+  <h2>Grupos que cuentan</h2><p class="mu">Destildá los que no son de clientes, por ejemplo el del equipo.</p><div class="card" id="msjGru"></div>
  </div>
 </section>
 <section id="v-med" hidden>
@@ -234,7 +248,7 @@ function ver(v) {
   [].forEach.call(document.querySelectorAll("#tabs button"), function (x) { x.classList.toggle("on", x.dataset.v === v); });
   [].forEach.call(document.querySelectorAll("main section"), function (s) { s.hidden = s.id !== "v-" + (/^vid/.test(v) ? "vid" : v); });
   history.replaceState(null, "", "#" + v);
-  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "sem") cargarSem(SEM_S); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
+  if (v === "hoy") cargarHoy(); if (v === "chats") { buscar(); cargarVentas(); } if (v === "num") cargarNum(); if (v === "links") cargarLinks(); if (v === "prosp") cargarProsp(); if (v === "mesa") cargarMesa(); if (v === "med") cargarMed(); if (v === "sem") cargarSem(SEM_S); if (v === "msj") cargarMsj(); if (v === "ideas") cargarIdeas(); if (/^vid/.test(v)) { VID_C = v === "vidp" ? "principal" : "moda"; VID_F = ""; $("#vidForm").hidden = true; cargarVid(); } if (v === "ml") cargarMercadoLibre(); if (v === "cot") cargarCot();
 }
 
 // ---- Lo que dicen los datos (el agente lo arma una vez por día; se puede actualizar)
@@ -798,6 +812,48 @@ function semTexto() { var f = SEM.informe, a = f.analisis, L = ["*Informe semana
   L.push("", "*Qué se hace*"); a.acciones.forEach(function (x) { L.push("• " + x.que + (x.quien ? " (" + x.quien + ")" : "")); });
   return L.join("\n"); }
 $("#semCopiar").onclick = function () { var t = semTexto(); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Copiado"); }).catch(function () { prompt("Copiá el texto:", t); }); };
+// ---- Mensajes a los grupos: cuál trae más consultas y pruebas
+var MSJ = null, MSJ_D = 30, MSJ_N = 5;
+function msjNum(v) { return v == null ? "—" : String(v).replace(".", ","); }
+function msjPers(n) { return n === 1 ? "1 persona" : n + " personas"; }
+function cargarMsj() { $("#msjEst").hidden = false; $("#msjEst").textContent = "Cargando…"; api("mensajes?d=" + MSJ_D).then(pintarMsj).catch(function () { $("#msjEst").textContent = "No pude leer los mensajes. Probá de nuevo."; }); }
+function msjMandar(b, listo) { return api("mensajes?d=" + MSJ_D, b).then(function (r) { if (r.ok) { pintarMsj(r); toast(listo); } else alert(r.error || "No pude guardar"); return r; }).catch(function () { toast("No pude guardar. Probá de nuevo."); return { ok: false }; }); }
+function msjLados(c) { var l = function (t, x) { return '<div><b>' + t + "</b><br>" + (x.n ? msjNum(x.promedio) + " personas por mensaje" + '<div class="mu">' + x.n + (x.n === 1 ? " mensaje" : " mensajes") + " · " + x.conConsulta + "% trajo alguna consulta</div>" : '<span class="mu">Todavía no hay mensajes</span>') + "</div>"; };
+  return '<div class="tri">' + l("Con", c.con) + l("Sin", c.sin) + "</div>"; }
+function msjNota(c) { return (c.pocos ? "Pocos casos: puede ser casualidad. " : "") + (c.alcance ? "Ojo: los que " + (c.alcance === "con" ? "lo tienen" : "no lo tienen") + " fueron a más grupos." : ""); }
+function pintarMsj(d) {
+  if (!d.mensajes) { $("#msjEst").textContent = d.error || "No pude leer los mensajes."; return; }
+  MSJ = d; $("#msjEst").hidden = true; $("#msjCuerpo").hidden = false;
+  var r = d.resumen;
+  $("#msjAvisos").innerHTML = (d.cortado ? '<div class="nota">Hay demasiados mensajes para este período: los últimos días pueden faltar. Mirá 30 días.</div>' : "") + (d.sinTexto ? '<div class="nota">' + d.sinTexto + " envíos de fotos sueltas, sin texto cerca, no entran en el ranking.</div>" : "");
+  $("#msjRes").innerHTML = tarjeta("Mensajes distintos", r.mensajes, "en " + d.dias + " días") + tarjeta("Trajeron alguna consulta", r.conConsulta, r.mensajes ? Math.round(r.conConsulta / r.mensajes * 100) + "% de los mensajes" : "") + tarjeta("Personas que escribieron", r.personas, msjNum(r.promedio) + " por mensaje en promedio");
+  var p = d.prueba;
+  $("#msjPru").innerHTML = p ? "<b>" + esc(p.que) + '</b><div class="mu">' + esc(p.rasgoQue) + " · desde el " + fechaHoraM(p.desde) + (p.quien ? " · " + esc(p.quien) : "") + "</div>" + msjLados(p) + (msjNota(p) ? '<div class="nota">' + msjNota(p) + "</div>" : "") +
+      '<label>Resultado</label><select id="msjResu"><option value="">Elegí…</option><option value="sirve">Sirve: trae más consultas</option><option value="no_sirve">No sirve</option><option value="no_alcanza">No alcanza para saber</option></select><label>Tu conclusión</label><textarea id="msjCon" rows="3" placeholder="Qué dato lo muestra y qué hacemos de ahora en más"></textarea><div class="acc"><button class="b p" data-m="cerrar">Cerrar prueba</button><button class="b" data-m="cancelar">Cancelarla</button></div>'
+    : '<div class="mu">Probá una sola cosa por vez: unos mensajes la tienen y otros no. Hacen falta ' + d.minimo + ' de cada lado para concluir.</div><label>Qué probás y qué esperás que pase</label><input id="msjQue" placeholder="Ej: con el precio en la primera línea van a escribir más"><label>Qué cambia en el mensaje</label><select id="msjRas"><option value="">Elegí…</option>' + Object.keys(d.rasgos).map(function (k) { return '<option value="' + k + '">' + esc(d.rasgos[k]) + "</option>"; }).join("") + '<option value="palabra">Dice una palabra o frase…</option></select><input id="msjPal" placeholder="Palabra o frase" aria-label="Palabra o frase" style="margin-top:8px" hidden><div class="acc"><button class="b p" data-m="probar">Empezar prueba</button></div>';
+  $("#msjCmp").innerHTML = d.comparaciones.length ? tablaM(["", "Con", "Sin", ""], d.comparaciones.map(function (c) { var l = function (x) { return "<b>" + msjNum(x.promedio) + '</b><div class="mu">' + x.n + " mens.</div>"; }; return [esc(c.que) + (msjNota(c) ? '<div class="mu">' + msjNota(c) + "</div>" : ""), l(c.con), l(c.sin), p ? "" : '<button class="b" data-probar="' + c.rasgo + '">Probar</button>']; })) : '<div class="vacio">Todavía no hay mensajes suficientes para comparar.</div>';
+  pintarMsjTop();
+  var nom = { sirve: "Sirve", no_sirve: "No sirve", no_alcanza: "No alcanzó" };
+  $("#msjHist").innerHTML = d.cerradas.length ? d.cerradas.map(function (c) { return '<div class="card"><span class="tag">' + nom[c.estado] + "</span> <b>" + esc(c.que) + "</b><div>" + esc(c.conclusion) + '</div><div class="mu">' + (c.datos && c.datos.con.n && c.datos.sin.n ? msjNum(c.datos.con.promedio) + " personas por mensaje con, " + msjNum(c.datos.sin.promedio) + " sin · " : "") + esc(c.quien) + " " + fechaHoraM(c.ts) + "</div></div>"; }).join("") : '<div class="vacio">Todavía no cerraste ninguna prueba.</div>';
+  $("#msjGru").innerHTML = d.grupos.length ? d.grupos.map(function (g) { return '<label><input type="checkbox" data-g="' + esc(g.grupo) + '"' + (d.excluidos.indexOf(g.grupo) < 0 ? " checked" : "") + "><span>" + esc(g.grupo) + ' <span class="mu">' + g.n + " envíos</span></span></label>"; }).join("") : '<div class="mu">No hay mensajes nuestros en grupos en este período.</div>';
+}
+function pintarMsjTop() { var l = MSJ.mensajes;
+  $("#msjTop").innerHTML = l.length ? l.slice(0, MSJ_N).map(function (m) {
+    return '<div class="card"><div class="top"><b class="nn">' + (m.veces > 1 ? msjNum(m.promedio) + (m.promedio === 1 ? " persona" : " personas") + " en promedio" : m.personas ? msjPers(m.personas) : "Nadie escribió") + '</b><span class="mu">' + (m.personas ? m.seguras + (m.seguras === 1 ? " citó" : " citaron") + " · " + (m.personas - m.seguras) + " probables" : "") + (m.cotizaron ? " · " + m.cotizaron + " con cotización después" : "") + (m.compraron ? " · " + m.compraron + " con venta después" : "") + '</span></div><div class="mu">' + (m.veces > 1 ? "Se mandó " + m.veces + " veces; la mejor trajo " + msjPers(m.personas) + ": " : "") + fechaHoraM(m.ts) + " · " + m.grupos + (m.grupos === 1 ? " grupo" : " grupos") + (m.foto ? " · con foto" : "") + (m.fresco ? " · todavía suma" : "") + (m.caido ? " · WhatsApp sin lectura ese día: pueden faltar" : "") + '</div><div class="tx">' + esc(m.texto) + "</div>" +
+      (m.quienes.length ? "<details><summary>Quiénes escribieron</summary>" + m.quienes.map(function (q) { return '<div class="nota">' + quien(q, "wa") + " · " + (q.exacta ? "citó" : "probable") + ": “" + esc(q.texto) + "”</div>"; }).join("") + "</details>" : "") + "</div>"; }).join("") : '<div class="vacio">No hay mensajes nuestros en grupos en este período.</div>';
+  $("#msjMas").hidden = l.length <= MSJ_N; }
+$("#msjMas").onclick = function () { MSJ_N += 20; pintarMsjTop(); };
+$("#msjPer").onclick = function (e) { var b = e.target.closest("[data-d]"); if (!b) return; MSJ_D = +b.dataset.d; MSJ_N = 5; [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); cargarMsj(); };
+$("#msjTop").addEventListener("click", function (e) { var t = e.target.closest(".tx"); if (t) t.classList.toggle("ab"); });
+$("#msjPru").addEventListener("change", function (e) { if (e.target.id === "msjRas") $("#msjPal").hidden = e.target.value !== "palabra"; });
+$("#msjPru").addEventListener("click", function (e) { var b = e.target.closest("[data-m]"); if (!b) return; var a = b.dataset.m, ya = function () { b.disabled = false; };
+  if (a === "cancelar" && !confirm("¿Cancelar la prueba? No queda conclusión guardada.")) return;
+  b.disabled = true;
+  if (a === "probar") msjMandar({ accion: a, que: $("#msjQue").value, rasgo: $("#msjRas").value, palabra: $("#msjPal").value }, "Prueba en curso").then(ya);
+  else if (a === "cerrar") msjMandar({ accion: a, id: MSJ.prueba.id, resultado: $("#msjResu").value, conclusion: $("#msjCon").value }, "Prueba cerrada").then(ya);
+  else msjMandar({ accion: a }, "Prueba cancelada").then(ya); });
+$("#msjCmp").addEventListener("click", function (e) { var b = e.target.closest("[data-probar]"); if (!b) return; $("#msjRas").value = b.dataset.probar; $("#msjPal").hidden = true; $("#msjPru").scrollIntoView({ block: "center" }); $("#msjQue").focus({ preventScroll: true }); });
+$("#msjGru").addEventListener("change", function () { msjMandar({ accion: "grupos", excluidos: [].map.call(document.querySelectorAll("#msjGru input:not(:checked)"), function (x) { return x.dataset.g; }) }, "Grupos guardados"); });
 // ---- Ideas virales
 var IDEAS_SEM = "";
 function diaCorto(s, mas) { var d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + mas); return d.getUTCDate() + "/" + (d.getUTCMonth() + 1); }
