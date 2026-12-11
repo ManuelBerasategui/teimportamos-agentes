@@ -99,6 +99,8 @@ export async function textoPlanContenido(env, hoy = diaAR()) {
 // ---------- "¿Qué historias subo hoy?": respuesta exacta sin IA ----------
 const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const RE_PLANEAR = /\b(propon|propone|propo|sugeri|sugeris|arma|armame|planifi|organiz|cambi|move|mov[eé]|reemplaz|agreg|borra|saca|pone|ideas?|por que|porque|que te parece|mejor)/;
+// ¿Le pide al agente que proponga o cambie el plan? (para avisar si la IA no guardó nada)
+export const pideCambioPlan = (texto) => { const t = norm(texto); return RE_PLANEAR.test(t) && /\b(historias?|videos?|carrusel|plan|semana|horarios?|dia|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/.test(t); };
 export function entenderPregunta(texto, hoy = diaAR()) {
   const t = norm(texto);
   if (RE_PLANEAR.test(t)) return null;   // quiere planificar o cambiar algo: eso lo hace el agente

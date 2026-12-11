@@ -1027,10 +1027,12 @@ HECHOS:
 ${textoHechos(h, partes)}
 ${datos.length ? "DATOS BUSCADOS PARA ESTA PREGUNTA:\n" + datos.join("\n\n") + "\n" : ""}${charla ? "CHARLA RECIENTE:\n" + charla + "\n" : ""}LO QUE ENTENDIMOS DE SU MENSAJE: ${entendi || "(tomalo literal)"}
 MANUEL: ${q}
-Respondé SOLO JSON: {"respuesta":"texto, con saltos de línea (\\n) entre ideas y un renglón por elemento en las listas","guardar":[{"tipo":"decision|preferencia|aprendizaje","texto":"máximo 250 caracteres"}],"hipotesis":[{"texto":"","accion":"","metrica":"","meta":número,"dias":7}],"seguir":["hasta 2 preguntas cortas que le convendría hacerte después"],"plan":[]}`, { prioridad: true }).catch(() => null);
+Respondé SOLO JSON: {"plan":[los cambios al plan de contenido; ej. sacar el horario de un renglón: {"id":"2026-12-14|principal|historia|2","hora":""}; vacío si no pidió cambiar el plan],"respuesta":"texto, con saltos de línea (\\n) entre ideas y un renglón por elemento en las listas","guardar":[{"tipo":"decision|preferencia|aprendizaje","texto":"máximo 250 caracteres"}],"hipotesis":[{"texto":"","accion":"","metrica":"","meta":número,"dias":7}],"seguir":["hasta 2 preguntas cortas que le convendría hacerte después"]}`, { prioridad: true }).catch(() => null);
   let cambiosPlan = null;
   if (Array.isArray(r?.plan) && r.plan.length) cambiosPlan = await C.aplicarCambios(env, r.plan, "agente " + A).catch((e) => ({ hechos: [], errores: [String(e?.message || e)] }));
   let respuesta = r?.respuesta ? String(r.respuesta).replace(/\*\*/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 9000) : "No pude responder ahora (la IA no tiene cupo). Probá en un rato.";
+  // Pidió cambiar el plan y la IA no mandó cambios: que no parezca hecho
+  if (!cambiosPlan && r?.respuesta && C.pideCambioPlan(q)) respuesta += "\n\nOjo: no se guardó ningún cambio en el plan de contenido. Pedímelo de nuevo más concreto (qué día y qué historia) o editalo en \"Lo que hay que publicar\".";
   if (cambiosPlan) {
     const lista = cambiosPlan.hechos.length ? await C.textoCambios(env, r.plan).catch(() => "") : "";
     const prop = r.plan.some((c) => c.propuesta);
