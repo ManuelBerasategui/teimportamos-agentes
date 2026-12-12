@@ -123,7 +123,8 @@ export function palabraClave(t) {
   const m = /\b(?:mand|escrib|envi|pon|dec)[a-záéíóú]*\s+(?:(?:la palabra|al privado|por privado)\s+)?["“'«]\s*([^"”'»\n]{2,20}?)\s*["”'»]/i.exec(s) || /\b(?:[Mm]and|[Ee]scrib|[Ee]nvi)[a-záéíóú]*\s+(?:la palabra\s+)?([A-ZÑ][A-ZÑ0-9]{2,14})\b/.exec(s);
   return m ? norm(m[1]).split(" ").map(raiz).join(" ") : "";
 }
-const mandoPalabra = (texto, palabra) => !!palabra && (" " + norm(texto).split(" ").slice(0, 4).map(raiz).join(" ") + " ").includes(" " + palabra + " ");
+// Solo si mandó la palabra sola o con un saludo ("Malla", "hola malla"): "Hola! Quiero cotizar…" no es mandar "QUIERO"
+const mandoPalabra = (texto, palabra) => { const w = norm(texto).split(" ").filter(Boolean); return !!palabra && w.length <= 3 && (" " + w.map(raiz).join(" ") + " ").includes(" " + palabra + " "); };
 // "(H2)" al final del mensaje precargado de un link: vino de una historia (H), la bio (B), un anuncio (A)… Solo G es de un grupo
 const otroCanal = (texto) => { const c = /\(([A-Z])\d{1,4}\)/.exec(String(texto || ""))?.[1]; return !!c && c !== "G"; };
 const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
