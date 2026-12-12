@@ -131,6 +131,10 @@ export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 2
   const crudos = await todas(env, "SELECT m.id, m.conv, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=1 AND m.yo=1 AND m.hist=0 ORDER BY m.ts LIMIT ?", desde, maxGrupos);
   const conRe = "SELECT m.conv, m.texto, m.ts, m.re, c.nombre, c.producto FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.yo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.ts LIMIT ?";
   const priv = await todas(env, conRe, desde, maxPriv).catch(() => todas(env, conRe.replace("m.re,", "NULL AS re,"), desde, maxPriv));
+  // Lo que les escribimos nosotros por privado (seguimientos, ofertas de cupo): quien contesta eso no está contestando el grupo
+  const nuestros = new Map();
+  for (const n of await todas(env, "SELECT conv, ts FROM w_msg WHERE ts>=? AND grupo=0 AND yo=1 AND hist=0 ORDER BY ts LIMIT ?", desde - DIA, maxPriv).catch(() => [])) { if (!nuestros.has(n.conv)) nuestros.set(n.conv, []); nuestros.get(n.conv).push(n.ts); }
+  const leEscribimos = (conv, ts) => (nuestros.get(conv) || []).some((t) => t < ts && ts - t <= DIA);
   // El mismo texto mandado a varios grupos el mismo día es UN mensaje
   const msgs = new Map(), porStanza = new Map(), porGrupo = new Map(), ultimo = new Map(), sueltas = new Map();
   let envios = 0;
@@ -164,7 +168,7 @@ export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 2
     // Probable: escribió por privado dentro de las 24 h y el producto que pidió (el que anota el lector en su chat) está en
     // el mensaje del grupo. Si hay varios de ese producto, cuenta para el más reciente. Chat sin producto anotado: no se atribuye.
     const w = new Set([...claves(p.producto)].map(raiz).filter((x) => x.length >= 4));
-    if (!w.size) continue;
+    if (!w.size || leEscribimos(p.conv, p.ts)) continue;
     for (let i = lista.length - 1; i >= 0; i--) {
       const x = lista[i];
       if (x.ts > p.ts) continue;

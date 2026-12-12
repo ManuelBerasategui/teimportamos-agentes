@@ -41,6 +41,8 @@ msg("c3", 0, "hola tenes las billabong?", T + 2 * H);
 db.prepare("INSERT INTO w_conv (conv,grupo,producto) VALUES ('c3',0,'malla billabong'),('c7',0,''),('c8',0,'auriculares')").run();
 msg("c7", 0, "hola quiero la malla billabong", T + 2 * H);          // sin producto anotado: no se le atribuye a nada
 msg("c8", 0, "hola, info de las mallas billabong?", T + 2 * H);      // pidió otro producto: no cuenta para el de mallas
+db.prepare("INSERT INTO w_conv (conv,grupo,producto) VALUES ('c10',0,'mallas billabong')").run();
+msg("c10", 1, "hola, tenemos un cupo de mallas billabong, te paso la lista?", T + H); msg("c10", 0, "dale pasame", T + 90 * 60e3);   // contesta lo que le escribimos nosotros
 msg("c4", 0, "gracias", T + H, malla);                                      // no es consulta
 msg("c5", 0, "quiero 10", T + 6 * H, termo);
 msg("c6", 0, "(image)", T + 6 * H);                                         // una foto del cliente no se atribuye a nada
@@ -49,6 +51,7 @@ let v = await X.verMensajes(env), m = v.mensajes[0];
 chk("el primero es el que más personas trajo", /Billabong/.test(m.texto) && m.personas === 3);
 chk("la foto aparte es parte del mensaje, y quien la cita cuenta", m.foto === true && m.seguras === 2 && m.grupos === 2);
 chk("probable = mismo producto anotado en su chat y dentro de las 24 h", m.quienes.some((q) => q.conv === "c3" && !q.exacta) && !v.mensajes.some((x) => x.quienes.some((q) => q.conv === "c7" || q.conv === "c8")));
+chk("quien contesta lo que le escribimos por privado no cuenta para el grupo", !v.mensajes.some((x) => x.quienes.some((q) => q.conv === "c10")));
 chk("un 'gracias' solo no cuenta como consulta", !m.quienes.some((q) => q.conv === "c4"));
 chk("cotización después, no antes ni a los 8 días; venta a los 9 sí", m.cotizaron === 1 && m.compraron === 1);
 chk("la foto suelta no entra al ranking pero se informa", v.sinTexto === 1 && v.mensajes.length === 4);
