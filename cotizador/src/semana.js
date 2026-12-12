@@ -264,7 +264,9 @@ export async function cronSemana(env, ts = Date.now(), avisar = null, base = "")
   await preparar(env);
   const s = semanaCerrada(ts);
   if (await env.DB.prepare("SELECT semana FROM sem_inf WHERE semana=?").bind(s).first()) return "";
+  // Antes del informe, las pruebas de mensajes avanzan: la que juntó datos queda para que la verifique una persona
+  const prueba = await import("./mensajes.js").then((M) => M.avanzarPruebas(env, ts)).catch(() => "");
   await armarInforme(env, { semana: s, ahora: ts });
-  if (avisar) await avisar(env, `Informe de la semana del ${diaMes(inicioSemana(s))} al ${diaMes(inicioSemana(s) + 6 * DIA)}: los números están listos. Falta revisarlo, poner las metas y aprobarlo.\n${base}/panel#sem`);
+  if (avisar) await avisar(env, `Informe de la semana del ${diaMes(inicioSemana(s))} al ${diaMes(inicioSemana(s) + 6 * DIA)}: los números están listos. Falta revisarlo, poner las metas y aprobarlo.${prueba === "para_revisar" ? " Además terminó una prueba de mensajes: verificala antes de que se use." : ""}\n${base}/panel#sem`);
   return "armado";
 }
