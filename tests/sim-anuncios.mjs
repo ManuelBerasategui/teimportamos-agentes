@@ -81,8 +81,17 @@ chk("entra en el informe del domingo", (await medirSemana(env, semana, ar(T4, 12
 chk("antes de existir es sin dato, no cero", (await medirSemana(env, mas(semana, -14))).valores.anuncios === null);
 chk("ruta del panel", (await (await apiTablero(env, { method: "GET" }, new URL("https://x/panel/p/api/anuncios"), "felipe")).json()).yo === "felipe");
 chk("sin Telegram no rompe", (await A.cronAnuncios({ DB: env.DB }, ar(mas(T4, 2), 10))) === "preguntó");
-tg = []; await A.avisarResponsable(env, "Informe listo"); chk("el aviso del domingo va a la persona responsable", tg.length === 1 && tg[0].chat_id === "200");
-const w = fs.readFileSync("src/worker.js", "utf8"); chk("el domingo avisa a la persona responsable", /cronSemana\(env, evento\.scheduledTime \|\| Date\.now\(\), avisarResponsable,/.test(w)); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios, avisarResponsable \}/.test(w));
+tg = []; await A.avisarSemana(env, "Informe listo"); chk("sin responsable del informe, el aviso del domingo va al chat general", tg.length === 1 && tg[0].chat_id === "100");
+kv("telegram_chat:bera", "300"); await A.apiAnuncios(env, { method: "POST" }, { accion: "responsable", de: "semana" }, "bera", en3); tg = []; await A.avisarSemana(env, "Informe listo");
+v = await A.verAnuncios(env, "felipe", en3);
+chk("cada aviso tiene su responsable", tg.length === 1 && tg[0].chat_id === "300" && v.responsable === "felipe" && v.responsableSemana === "bera");
+// Quien tocó el botón cuando era uno solo (lo hace el del informe) pasa a ser el del domingo, una sola vez
+const db2 = new DatabaseSync(":memory:"), st2 = (sql, b = []) => ({ bind: (...x) => st2(sql, x), run: async () => db2.prepare(sql).run(...b), first: async () => db2.prepare(sql).get(...b) ?? null, all: async () => ({ results: db2.prepare(sql).all(...b) }) });
+const env2 = { TELEGRAM_TOKEN: "t", DB: { prepare: (s) => st2(s), batch: async (a) => { for (const x of a) await x.run(); } } }; db2.exec("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, exp INTEGER); CREATE TABLE w_conv (conv TEXT, producto TEXT, grupo INTEGER, prov INTEGER, ult_cliente_ts INTEGER)");
+db2.prepare("INSERT INTO kv (k,v) VALUES ('anu_responsable','felipe'),('telegram_chat:felipe','200'),('telegram_chat','100')").run();
+let v2 = await A.verAnuncios(env2, "felipe", en3); await A.apiAnuncios(env2, { method: "POST" }, { accion: "responsable" }, "bera", en3); v2 = await A.verAnuncios(env2, "felipe", en3);
+chk("se separan una sola vez", v2.responsableSemana === "felipe" && v2.responsable === "bera");
+const w = fs.readFileSync("src/worker.js", "utf8"); chk("el domingo avisa a la persona responsable", /cronSemana\(env, evento\.scheduledTime \|\| Date\.now\(\), avisarSemana,/.test(w)); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios, avisarSemana \}/.test(w));
 
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k0 = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k0, src.lastIndexOf("`;")) + "`");
 for (const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(s[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }

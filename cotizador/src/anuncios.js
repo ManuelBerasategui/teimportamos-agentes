@@ -48,16 +48,26 @@ const chatGeneral = async (env) => env.TELEGRAM_CHAT || (await kvGet(env, "teleg
 const chatDe = (env, quien) => (quien ? kvGet(env, "telegram_chat:" + quien) : null);
 const conectados = async (env) => [await chatGeneral(env), ...(await todas(env, "SELECT v FROM kv WHERE k>='telegram_chat:' AND k<'telegram_chat;'").catch(() => [])).map((x) => x.v)];
 
-// El aviso del domingo y la pregunta del anuncio le llegan a la misma persona: la que tocó "Que me avise a mí"
-export async function avisarResponsable(env, texto) {
-  const r = await kvGet(env, "anu_responsable"), chat = (await chatDe(env, r)) || (await chatGeneral(env));
+// Cada aviso tiene su responsable: el anuncio (anu_responsable) y el informe del domingo (sem_responsable).
+// Si no hay nadie, va al chat general. Hasta el 11/12/2026 compartían anu_responsable, y el botón lo tocaba quien hace el
+// informe: la primera vez se pasa a sem_responsable, una sola vez (para no mover al que después toque el de Anuncios)
+const ponerKv = (env, k, v) => env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, v).run();
+async function separarResponsables(env) {
+  if (await kvGet(env, "resp_separados")) return;
+  const r = await kvGet(env, "anu_responsable");
+  if (r && !(await kvGet(env, "sem_responsable"))) { await ponerKv(env, "sem_responsable", r); await env.DB.prepare("DELETE FROM kv WHERE k='anu_responsable'").run(); }
+  await ponerKv(env, "resp_separados", "1");
+}
+export async function avisarSemana(env, texto) {
+  await separarResponsables(env);
+  const r = await kvGet(env, "sem_responsable"), chat = (await chatDe(env, r)) || (await chatGeneral(env));
   return (await mandar(env, [chat], texto)) > 0;
 }
 
 export async function cronAnuncios(env, ts = Date.now(), base = "") {
   const d = new Date(ts - AR), h = d.getUTCHours(), dia = diaAR(ts);
   if (env.ANUNCIOS === "0" || d.getUTCMinutes() % 10 || h < 10 || h > 21 || !tocaHoy(dia)) return "";
-  await preparar(env);
+  await preparar(env); await separarResponsables(env);
   const t = await env.DB.prepare("SELECT * FROM anu_turno WHERE dia=?").bind(dia).first();
   if (t?.resp_ts || t?.insistio_ts || (t?.aviso_ts && h < 20)) return "";
   const responsable = await kvGet(env, "anu_responsable"), chat = (await chatDe(env, responsable)) || (await chatGeneral(env)), link = `${base}/panel#anu`;
@@ -74,12 +84,12 @@ export async function cronAnuncios(env, ts = Date.now(), base = "") {
 
 // ---------- Panel ----------
 export async function verAnuncios(env, quien, ahora = Date.now()) {
-  await preparar(env);
+  await preparar(env); await separarResponsables(env);
   const hoy = diaAR(ahora), turno = turnoActual(ahora);
-  const [turnos, ganadores, filas, responsable, mio, general] = await Promise.all([
+  const [turnos, ganadores, filas, responsable, mio, general, responsableSemana] = await Promise.all([
     todas(env, "SELECT * FROM anu_turno WHERE dia>=? ORDER BY dia DESC", masDias(hoy, -30)), todas(env, "SELECT * FROM anu_gan ORDER BY id DESC LIMIT 200"),
     todas(env, "SELECT conv, producto FROM w_conv WHERE grupo=0 AND COALESCE(prov,0)=0 AND COALESCE(producto,'')<>'' AND ult_cliente_ts>=?", ahora - 30 * DIA).catch(() => []),
-    kvGet(env, "anu_responsable"), chatDe(env, quien), chatGeneral(env)]);
+    kvGet(env, "anu_responsable"), chatDe(env, quien), chatGeneral(env), kvGet(env, "sem_responsable")]);
   // Cuenta desde el primer turno que existió, no desde antes de que hubiera pestaña
   const primero = [...turnos.map((t) => t.dia), ...ganadores.map((g) => g.dia)].sort()[0] || turno, cuenta = { encontre: 0, no_encontre: 0, no_busque: 0, sin_respuesta: 0 }, historia = [];
   for (let d = turno; d >= primero && d >= masDias(hoy, -30); d = masDias(d, -2)) {
@@ -91,7 +101,7 @@ export async function verAnuncios(env, quien, ahora = Date.now()) {
   return {
     hoy, turno, proximo: masDias(turno, 2), actual: historia[0], cuenta, historia, paises: PAISES, estados: ESTADOS, buscar: [...new Set([...ROPA, ...pedidos.filter((p) => !ROPA.some((r) => r.startsWith(p)))])],
     ganadores: ganadores.map((g) => ({ ...g, senales: senales(g, ahora) })),
-    avisos: { mio: !!mio, general: !!general, hay: !!env.TELEGRAM_TOKEN }, responsable: responsable || "", yo: quien || "",
+    avisos: { mio: !!mio, general: !!general, hay: !!env.TELEGRAM_TOKEN }, responsable: responsable || "", responsableSemana: responsableSemana || "", yo: quien || "",
   };
 }
 
@@ -153,7 +163,7 @@ export async function apiAnuncios(env, req, body, quien0, ahora = Date.now()) {
       await env.DB.batch([env.DB.prepare("DELETE FROM anu_gan WHERE id=?").bind(+b.id), env.DB.prepare("DELETE FROM ag_mem WHERE substr(texto,1,?)=?").bind(marcaMem(+b.id).length, marcaMem(+b.id))]);
       if (g && !(await env.DB.prepare("SELECT id FROM anu_gan WHERE dia=?").bind(g.dia).first())) await env.DB.prepare("UPDATE anu_turno SET estado=NULL, resp_ts=NULL WHERE dia=? AND estado='encontre'").bind(g.dia).run();
     } else if (b.accion === "responsable") {
-      await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES ('anu_responsable',?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(quien).run();
+      await ponerKv(env, b.de === "semana" ? "sem_responsable" : "anu_responsable", quien);
     } else throw new Error("acción desconocida");
     return { ok: true, ...extra, ...(await verAnuncios(env, quien, ahora)) };
   } catch (e) { return { ok: false, error: String(e?.message || e) }; }

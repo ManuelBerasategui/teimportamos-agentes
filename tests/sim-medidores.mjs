@@ -46,7 +46,7 @@ const s1 = msg("g1@g.us", 1, "Abrimos cupo de mallas deportivas", ahora - 20 * H
 msg("g2@g.us", 1, "Abrimos cupo de mallas deportivas", ahora - 20 * H + 1000, 1);
 msg("g1@g.us", 1, "Llegaron auriculares inalambricos", ahora - 19 * H, 1);
 msg("555", 0, "precio por 20?", ahora - 18 * H, 0, s1);
-msg("666", 0, "hola, por las mallas", ahora - 17 * H);
+msg("666", 0, "hola, por las mallas", ahora - 17 * H); db.prepare("INSERT INTO w_conv (conv,grupo,producto) VALUES ('666',0,'malla deportiva'),('777',0,'')").run();
 msg("777", 0, "hola, tenes fotos de como serian?", ahora - 17 * H);
 const g = await M.grupos(env, 7, ahora);
 chk("2 mensajes distintos en 3 envíos", g.enviados === 2 && g.envios === 3 && g.porGrupo[0].n === 2);

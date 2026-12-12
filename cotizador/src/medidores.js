@@ -116,6 +116,7 @@ Respondé SOLO JSON: {"r":[{"n":1,"espera":true}]}`).catch(() => null);
 const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos fotos foto pedir lista listas modelos modelo color colores pasar saber tenes tienes necesito necesitaba antes catalogo estaba buscar cuantas cuantos cuanto hacer primero puedo tengo vender venden venta revender local estoy queria importar mensaje nada como estan chicos algo otro otra tambien pensar interesa grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo cotizar cotizo cotizacion cotizaciones cotizamos fabrica fabricas aduana traer traemos costo costos negocio mercaderia proveedor proveedores comprar compramos compra llega llegan llego minimo dias tiempo importador importadora".split(" "));
 const claves = (t) => new Set(norm(t).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMUNES.has(w)));
+const raiz = (w) => w.replace(/(es|s)$/, "");   // "mallas" y "malla" son el mismo producto
 const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
 
 // "(image) texto" o "(image)" solo: así guarda el lector las fotos y los archivos
@@ -128,7 +129,7 @@ export const esPlantilla = (t) => /\[[^\]\n]{1,40}\]/.test(String(t || ""));   /
 export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 20000, excluidos = [] } = {}) {
   const fuera = new Set(excluidos), todosLosGrupos = new Map();
   const crudos = await todas(env, "SELECT m.id, m.conv, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=1 AND m.yo=1 AND m.hist=0 ORDER BY m.ts LIMIT ?", desde, maxGrupos);
-  const conRe = "SELECT m.conv, m.texto, m.ts, m.re, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.yo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.ts LIMIT ?";
+  const conRe = "SELECT m.conv, m.texto, m.ts, m.re, c.nombre, c.producto FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.yo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.ts LIMIT ?";
   const priv = await todas(env, conRe, desde, maxPriv).catch(() => todas(env, conRe.replace("m.re,", "NULL AS re,"), desde, maxPriv));
   // El mismo texto mandado a varios grupos el mismo día es UN mensaje
   const msgs = new Map(), porStanza = new Map(), porGrupo = new Map(), ultimo = new Map(), sueltas = new Map();
@@ -157,17 +158,18 @@ export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 2
   }
   for (const l of sueltas.values()) for (const s of l) anotar(s, "", true);
   const lista = [...msgs.values()].sort((a, b) => a.ts - b.ts);
-  const frec = new Map(); for (const x of lista) for (const w of x.claves) frec.set(w, (frec.get(w) || 0) + 1);
   for (const p of priv) {
     const citado = p.re && porStanza.get(p.re), pide = pideRespuesta(p.texto) !== false;
     if (citado) { const r = citado.respuestas.get(p.conv); citado.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true, ts: r?.ts ?? p.ts, pide: pide || !!r?.pide }); continue; }
-    // Probable: dentro de las 24 h nombra algo propio de ese mensaje (una palabra que casi no aparece en los otros). Se le atribuye al más reciente.
-    const w = claves(String(p.texto || "").replace(RE_MEDIA, ""));
+    // Probable: escribió por privado dentro de las 24 h y el producto que pidió (el que anota el lector en su chat) está en
+    // el mensaje del grupo. Si hay varios de ese producto, cuenta para el más reciente. Chat sin producto anotado: no se atribuye.
+    const w = new Set([...claves(p.producto)].map(raiz).filter((x) => x.length >= 4));
+    if (!w.size) continue;
     for (let i = lista.length - 1; i >= 0; i--) {
       const x = lista[i];
       if (x.ts > p.ts) continue;
       if (p.ts - x.ts > DIA) break;
-      if ([...w].some((k) => x.claves.has(k) && frec.get(k) <= Math.max(3, lista.length * 0.1))) {
+      if ([...x.claves].some((k) => w.has(raiz(k)))) {
         const r = x.respuestas.get(p.conv);
         if (!r) x.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: false, ts: p.ts, pide }); else if (pide) r.pide = true;
         break;
