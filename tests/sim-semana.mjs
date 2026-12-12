@@ -123,6 +123,8 @@ chk("pestaña Semana", html.includes('data-v="sem">Semana') && html.includes('id
   chk("web: visitantes, clics, carrito y compras", r.valores.visitantes_web === 120 && r.valores.clics_wa === 30 && r.valores.carrito_web === 4 && r.valores.compras_web === 1);
   chk("web: la semana con fechas fijas", consultas.some((s) => s.includes("toDateTime('2026-12-06 03:00:00', 'UTC')") && s.includes("toDateTime('2026-12-13 03:00:00', 'UTC')")));
   chk("web: categorías y búsquedas en el informe", r.web.categorias[0].que === "Perfumes Arabes" && r.web.busquedas[0].que === "mallas" && r.demanda.some((x) => x.producto === "malla" && x.busquedas === 5));
+  { const { juntarTipeo } = await import("../cotizador/src/posthog.js"); const j = juntarTipeo([{ que: "perfumes ara", personas: 1 }, { que: "perfumes arabes", personas: 1 }, { que: "malla", personas: 2 }, { que: "a", personas: 1 }]).map((x) => x.que);
+    chk("web: lo que se tipeó a medias no cuenta aparte", j.join() === "perfumes arabes,malla"); }
   chk("web: sin claves no hay dato, no cero", (await S.medirSemana(env, "2026-12-06", dom)).valores.visitantes_web === null);
   const p = fs.readFileSync("src/panel-p.js", "utf8");
   chk("panel: marcar para grupos y pasarlo al texto", /data-grupo/.test(p) && /Para mandar por los grupos/.test(p));

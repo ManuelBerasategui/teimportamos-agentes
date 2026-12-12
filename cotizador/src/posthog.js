@@ -294,6 +294,8 @@ async function propiedadDe(env, evento, comunes) {
   } catch {}
   return comunes;
 }
+// El buscador registra mientras se escribe ("perfumes ara", "perfumes arabes"): lo que es el comienzo de otra búsqueda no se cuenta aparte
+export const juntarTipeo = (l) => l.filter((x) => x.que.length >= 2 && !l.some((y) => y !== x && y.que.length > x.que.length && y.que.startsWith(x.que)));
 export async function webSemana(env, desde, hasta) {
   if (!env.POSTHOG_PERSONAL_KEY || !env.POSTHOG_PROJECT_ID) return null;
   const f = (ms) => `toDateTime('${new Date(ms).toISOString().slice(0, 19).replace("T", " ")}', 'UTC')`;
@@ -312,7 +314,7 @@ export async function webSemana(env, desde, hasta) {
   const nombres = await nombrarPaginas(pf, pf.length ? await nombresProductos(env).catch(() => ({})) : {});
   return {
     visitantes: v, clics_wa: c, carrito: ca, compras: co,
-    busquedas: busq.map(([k, p]) => ({ que: String(k).slice(0, 60), personas: +p })),
+    busquedas: juntarTipeo(busq.map(([k, p]) => ({ que: String(k).trim().slice(0, 60), personas: +p }))),
     categorias: cats.map(([k, p]) => ({ que: nombreValor(k), personas: +p })),
     productos: nombres.filter((x) => x.n).map((x) => ({ que: String(x.n).slice(0, 70), personas: x.c })),
     clicsProducto: wa.map(([k, p]) => ({ que: String(k).slice(0, 70), personas: +p })),
