@@ -171,7 +171,7 @@ button.cel{border-style:dashed;border-color:var(--mu);background:none;cursor:poi
  <div class="mu" id="msjEst">Cargando…</div>
  <div id="msjCuerpo" hidden>
   <div id="msjAvisos"></div><div class="eq" id="msjRes"></div>
-  <h2>Los mensajes que más consultas trajeron</h2><p class="mu">"Citó" es seguro. "Probable" es alguien que en las 24 h siguientes nombró el mismo producto por privado.</p><div id="msjTop"></div><button class="b" id="msjMas" hidden>Ver más</button>
+  <h2>Los mensajes que más consultas trajeron</h2><p class="mu">"Citó" es seguro. "Probable" es alguien que escribió por privado en las 24 h siguientes y pidió el producto del mensaje.</p><div id="msjTop"></div><button class="b" id="msjMas" hidden>Ver más</button>
   <h2>Prueba en curso</h2><div class="card" id="msjPru"></div>
   <h2>Qué tienen los que traen consultas</h2><p class="mu">Personas que escribieron por privado, en promedio por mensaje: los que tienen eso contra los que no. Son pistas, no pruebas: para confirmar una, tocá Probar.</p><div id="msjCmp"></div>
   <h2>Lo que ya probamos</h2><p class="mu">Lo que sirve y lo que no lo usa el que propone los mensajes del día.</p><div id="msjHist"></div>
