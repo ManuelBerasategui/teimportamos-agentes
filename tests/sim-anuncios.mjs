@@ -91,7 +91,7 @@ const env2 = { TELEGRAM_TOKEN: "t", DB: { prepare: (s) => st2(s), batch: async (
 db2.prepare("INSERT INTO kv (k,v) VALUES ('anu_responsable','felipe'),('telegram_chat:felipe','200'),('telegram_chat','100')").run();
 let v2 = await A.verAnuncios(env2, "felipe", en3); await A.apiAnuncios(env2, { method: "POST" }, { accion: "responsable" }, "bera", en3); v2 = await A.verAnuncios(env2, "felipe", en3);
 chk("se separan una sola vez", v2.responsableSemana === "felipe" && v2.responsable === "bera");
-const w = fs.readFileSync("src/worker.js", "utf8"); chk("el domingo avisa a la persona responsable", /cronSemana\(env, evento\.scheduledTime \|\| Date\.now\(\), avisarSemana,/.test(w)); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios, avisarSemana \}/.test(w));
+const w = fs.readFileSync("src/worker.js", "utf8"); chk("el domingo no avisa a nadie", /cronSemana\(env, evento\.scheduledTime \|\| Date\.now\(\), null,/.test(w)); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios \}/.test(w));
 
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k0 = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k0, src.lastIndexOf("`;")) + "`");
 for (const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(s[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }

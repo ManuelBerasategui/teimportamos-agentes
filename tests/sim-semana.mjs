@@ -67,7 +67,7 @@ kv("lector_caidas", []);
 // Cron
 const avisos = [], avisar = async (_, t) => avisos.push(t);
 chk("no corre el sábado", (await S.cronSemana(env, dom - D, avisar)) === "" && !avisos.length);
-chk("no corre antes de las 9", (await S.cronSemana(env, dom - H, avisar)) === "");
+chk("no corre antes de las 7", (await S.cronSemana(env, dom - 3 * H, avisar)) === "");
 chk("se apaga con SEMANA=0", (await S.cronSemana({ ...env, SEMANA: "0" }, dom, avisar)) === "");
 chk("si a las 9 no pudo, lo arma más tarde", (await S.cronSemana(env, dom + 3 * H, avisar, "https://x")) === "armado" && avisos.length === 1 && avisos[0].includes("06/12 al 12/12") && avisos[0].includes("https://x/panel#sem"));
 chk("una sola vez", (await S.cronSemana(env, dom + 4 * H, avisar)) === "" && avisos.length === 1);

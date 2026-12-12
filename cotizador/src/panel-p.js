@@ -149,7 +149,7 @@ button.cel{border-style:dashed;border-color:var(--mu);background:none;cursor:poi
  <div id="lLista"></div>
 </section>
 <section id="v-sem" hidden>
- <div class="card"><div class="top"><b>Informe del domingo</b><select id="semSel" style="width:auto;margin-left:auto"></select><button class="b" id="semArmar">Armar informe</button></div><div class="mu" id="semEst">Cargando…</div><div class="mu" id="semAviso" style="margin-top:6px"></div></div>
+ <div class="card"><div class="top"><b>Informe del domingo</b><select id="semSel" style="width:auto;margin-left:auto"></select><button class="b" id="semArmar">Armar informe</button></div><div class="mu" id="semEst">Cargando…</div><div class="mu" style="margin-top:6px">Se arma solo los domingos a las 7 de la mañana. No avisa: entrá acá.</div></div>
  <div id="semCuerpo" hidden>
   <div id="semAvisos"></div>
   <h2>Cómo fue la semana y metas</h2><p class="mu">La meta propuesta es una cuenta: un paso más si se llegó, la misma si no. La que vale es la que escribís vos.</p><div id="semNum"></div>
@@ -858,10 +858,7 @@ function semRango(s) { var d = new Date(Date.parse(s + "T12:00:00Z") + 6 * 864e5
 function semVal(k, v) { var i = SEM.indicadores[k]; if (v == null) return null; if (i.unidad === "min") return v >= 60 ? dur(Math.round(v)) : v + " min"; return Number(v).toLocaleString("es-AR") + (i.unidad ? " " + i.unidad : ""); }
 function semPorDia(k, v) { var i = SEM.indicadores[k]; if (v === "" || v == null || !i.total) return ""; var n = function (x) { return x.toLocaleString("es-AR", { maximumFractionDigits: 1 }); }; return n(v / 7) + " por día · " + Math.round(v / 7 * 30).toLocaleString("es-AR") + " por mes"; }
 function semAccion(x) { return '<div class="fila semA"><input data-q placeholder="Qué se hace" style="grid-column:span 2" value="' + esc(x && x.que) + '"><input data-p placeholder="Quién" value="' + esc(x && x.quien) + '"></div>'; }
-function semAviso() { api("anuncios").then(function (d) { if (!d.avisos) return; var r = d.responsableSemana, soy = r && r === d.yo;
-  $("#semAviso").innerHTML = "El aviso de que el informe está listo le llega " + (r ? (soy ? "a vos" : "a " + esc(r)) : "al chat general") + "." + (soy && !d.avisos.mio ? ' Todavía no conectaste tu chat, así que va al general: <a href="/panel/busquedas" target="_blank" rel="noopener">conectalo en Búsquedas</a>.' : "") + (soy ? "" : ' <button class="b" id="semMio">Que me llegue a mí</button>'); }).catch(function () {}); }
-$("#semAviso").addEventListener("click", function (e) { if (e.target.id === "semMio") api("anuncios", { accion: "responsable", de: "semana" }).then(function () { toast("Listo: el aviso del domingo te llega a vos"); semAviso(); }); });
-function cargarSem(s) { semAviso(); semMsj(); $("#semEst").textContent = "Cargando…"; api("semana" + (s ? "?s=" + s : "")).then(pintarSem).catch(function () { $("#semEst").textContent = "No pude leer el informe. Probá de nuevo."; }); }
+function cargarSem(s) { semMsj(); $("#semEst").textContent = "Cargando…"; api("semana" + (s ? "?s=" + s : "")).then(pintarSem).catch(function () { $("#semEst").textContent = "No pude leer el informe. Probá de nuevo."; }); }
 function pintarSem(d) {
   if (d.error && !d.indicadores) { $("#semEst").textContent = d.error; return; }
   SEM = d; SEM_S = d.semana; SEM_SUCIO = false;
@@ -869,7 +866,7 @@ function pintarSem(d) {
   $("#semSel").innerHTML = l.map(function (x) { return '<option value="' + x.semana + '"' + (x.semana === d.semana ? " selected" : "") + ">" + semRango(x.semana) + " · " + x.estado + "</option>"; }).join("");
   var f = d.informe, ok = !!f && f.estado === "aprobado";
   $("#semCuerpo").hidden = !f; $("#semArmar").hidden = ok; $("#semArmar").textContent = f ? "Volver a medir" : "Armar informe"; $("#semArmar").className = f ? "b" : "b p";
-  if (!f) { $("#semEst").textContent = "Todavía no se armó el informe de esta semana. Se arma solo los domingos a las 9, o ahora con el botón."; return; }
+  if (!f) { $("#semEst").textContent = "Todavía no se armó el informe de esta semana. Se arma solo los domingos a las 7, o ahora con el botón."; return; }
   $("#semEst").textContent = ok ? "Aprobado por " + (f.quien || "el equipo") + " el " + fechaHoraM(f.aprobado_ts) + " · los agentes ya lo tienen en cuenta." : "Borrador medido el " + fechaHoraM(f.medido_ts) + " · falta tu análisis: las metas no valen hasta que lo apruebes.";
   $("#semAvisos").innerHTML = f.avisos.map(function (a) { return '<div class="nota">' + esc(a) + "</div>"; }).join("") + (f.fotoAntes ? "" : '<div class="nota">La semana anterior no tiene informe: se midió ahora, con videos que tuvieron 7 días más para sumar. La comparación de alcance y vistas es orientativa.</div>');
   var g = "", filas = [], html = "";

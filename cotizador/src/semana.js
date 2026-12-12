@@ -3,7 +3,7 @@
 // El código mide la semana cerrada (domingo a sábado), la compara con la anterior y PROPONE metas. No saca conclusiones
 // ni recomienda qué publicar: eso lo escribe una persona, que ajusta las metas y aprueba. Sin esa aprobación no hay
 // metas nuevas. Lo aprobado pasa a la memoria de los agentes (ag_mem), que la leen en cada corrida.
-// No usa IA y no le manda nada a clientes. Domingos 9 h (o la primera vuelta libre del día): arma el borrador y avisa por Telegram.
+// No usa IA y no le manda nada a clientes. Domingos 7 h (o la primera vuelta libre del día): arma el borrador. No avisa a nadie: se mira en el panel.
 // Apagar el armado automático: SEMANA=0.
 // ============================================================================
 import { turnos, minutosEnHorario, semanaDe, MEDIDA } from "./medidores.js";
@@ -257,10 +257,10 @@ export async function apiSemana(env, req, url, body, quien) {
   } catch (e) { return { ok: false, error: String(e?.message || e) }; }
 }
 
-// ---------- Cron: domingo desde las 9 h. Si a las 9 D1 estaba frenada, lo arma la primera vuelta que pueda ----------
+// ---------- Cron: domingo desde las 7 h. Si a las 7 D1 estaba frenada, lo arma la primera vuelta que pueda ----------
 export async function cronSemana(env, ts = Date.now(), avisar = null, base = "") {
   const d = new Date(ts - AR);
-  if (env.SEMANA === "0" || d.getUTCDay() !== 0 || d.getUTCHours() < 9 || d.getUTCMinutes() % 10) return "";
+  if (env.SEMANA === "0" || d.getUTCDay() !== 0 || d.getUTCHours() < 7 || d.getUTCMinutes() % 10) return "";
   await preparar(env);
   const s = semanaCerrada(ts);
   if (await env.DB.prepare("SELECT semana FROM sem_inf WHERE semana=?").bind(s).first()) return "";
