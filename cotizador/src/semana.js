@@ -8,6 +8,7 @@
 // ============================================================================
 import { turnos, minutosEnHorario, semanaDe, MEDIDA } from "./medidores.js";
 import { resumenPlanilla } from "./plan.js";
+import { webSemana } from "./posthog.js";
 
 const AR = 3 * 3600e3, DIA = 86400e3, HORA = 3600e3;
 const todas = async (env, sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()).results || [];
@@ -40,6 +41,10 @@ export const INDICADORES = {
   visto_ig: { grupo: "Rendimiento", que: "Segundos vistos por reel (promedio)", unidad: "s", mejor: "sube" },
   vistas_tt: { grupo: "Rendimiento", que: "Vistas promedio por video de TikTok", mejor: "sube" },
   retencion_tt: { grupo: "Rendimiento", que: "Videos de TikTok vistos hasta el final", unidad: "%", mejor: "sube" },
+  visitantes_web: { grupo: "Web", que: "Personas que entraron a la web", mejor: "sube", total: true },
+  clics_wa: { grupo: "Web", que: "Clics a WhatsApp desde la web", mejor: "sube", total: true },
+  carrito_web: { grupo: "Web", que: "Personas que agregaron al carrito", mejor: "sube", total: true },
+  compras_web: { grupo: "Web", que: "Personas que compraron en la web", mejor: "sube", total: true },
 };
 const DE_WHATSAPP = ["resp_min", "sin_resp", "seguimientos", "chats_nuevos", "cotizados"];
 
@@ -111,7 +116,31 @@ export async function medirSemana(env, semana, ahora = Date.now()) {
     return enSem(l).filter((p) => p[base] > 0).map((p) => ({ red: nombre, ts: p.ts, link: /^https:\/\//.test(p.link || "") ? p.link : "", texto: corto(p.gancho || p.texto, 90), valor: p[base], veces: r1(p[base] / med), seg: p.tiempo_ms ? r1(p.tiempo_ms / 1000) : null, fresco: p.ts > hasta - 2 * DIA }));
   };
   const videos = [...contra(ig, "alcance", "Instagram"), ...(ttOk ? contra(tt, "vistas", "TikTok") : [])].sort((a, b) => b.veces - a.veces);
-  return { semana, valores: v, avisos, caida: !!caida, videos: { mejores: videos.slice(0, 4), peores: videos.slice(4).reverse().filter((x) => !x.fresco).slice(0, 4), total: videos.length }, pedidos: await masPedidos(env, desde, hasta) };
+  // La web (PostHog): visitantes, clics a WhatsApp y qué busca y mira la gente
+  let web = null;
+  try { web = await webSemana(env, desde, hasta); } catch (e) { avisos.push("No pude leer la web en PostHog: " + String(e?.message || e).slice(0, 120)); }
+  if (web) Object.assign(v, { visitantes_web: web.visitantes, clics_wa: web.clics_wa, carrito_web: web.carrito, compras_web: web.compras });
+  else for (const k of ["visitantes_web", "clics_wa", "carrito_web", "compras_web"]) v[k] = null;
+  const pedidos = await masPedidos(env, desde, hasta);
+  return { semana, valores: v, avisos, caida: !!caida, videos: { mejores: videos.slice(0, 4), peores: videos.slice(4).reverse().filter((x) => !x.fresco).slice(0, 4), total: videos.length }, pedidos,
+    web: web && { categorias: web.categorias, busquedas: web.busquedas.slice(0, 15) }, demanda: cruzarDemanda(pedidos, web) };
+}
+
+// ---------- Lo que pide la gente: WhatsApp y web juntos, por producto ----------
+// Cada fila es una palabra ("malla"): personas que la pidieron por WhatsApp, que la buscaron en la web, que vieron su página
+// y que tocaron WhatsApp desde ella. No decide nada: muestra dónde hay interés para que una persona elija cupos y grupos.
+export function cruzarDemanda(pedidos = [], web = null) {
+  const filas = new Map();
+  const fila = (k) => { if (!filas.has(k)) filas.set(k, { producto: k, whatsapp: 0, busquedas: 0, vistas: 0, clics: 0, ejemplos: [] }); return filas.get(k); };
+  for (const p of pedidos) { const f = fila(p.producto); f.whatsapp += p.personas; f.ejemplos.push(...(p.ejemplos || [])); }
+  const sumar = (lista, campo) => { for (const x of lista || []) {
+    if (RE_NUNCA.test(x.que)) continue;
+    const w = palabras(x.que); if (!w.length) continue;
+    const f = fila(w.find((p) => filas.has(p)) || w[0]); f[campo] += x.personas; f.ejemplos.push(x.que);
+  } };
+  if (web) { sumar(web.busquedas, "busquedas"); sumar(web.productos, "vistas"); sumar(web.clicsProducto, "clics"); }
+  return [...filas.values()].map((f) => ({ ...f, total: f.whatsapp + f.busquedas + f.vistas + f.clics, ejemplos: [...new Set(f.ejemplos.map((e) => corto(e, 50)))].slice(0, 3) }))
+    .filter((f) => f.total >= 2).sort((a, b) => b.total - a.total || b.whatsapp - a.whatsapp).slice(0, 15);
 }
 
 // ---------- Lo que más se pidió por WhatsApp (para elegir cupos) ----------
@@ -194,7 +223,7 @@ export async function verInforme(env, semana, ahora = Date.now()) {
     const incompleto = DE_WHATSAPP.includes(k) && (x.datos.caida || x.antes?.caida);
     return { k, valor: v, antes: a, cambio: v != null && a && !incompleto ? Math.round(((v - a) / a) * 100) : null, meta, cumplida: x.datos.caida && DE_WHATSAPP.includes(k) ? null : cumplida(k, v, meta) };
   });
-  return { ...base, informe: { semana: s, estado: x.estado, quien: x.quien, aprobado_ts: x.aprobado_ts, medido_ts: x.editado_ts, filas, avisos: x.datos.avisos, fotoAntes: !!x.antes?.foto, videos: x.datos.videos, pedidos: x.datos.pedidos,
+  return { ...base, informe: { semana: s, estado: x.estado, quien: x.quien, aprobado_ts: x.aprobado_ts, medido_ts: x.editado_ts, filas, avisos: x.datos.avisos, fotoAntes: !!x.antes?.foto, videos: x.datos.videos, pedidos: x.datos.pedidos, demanda: x.datos.demanda || cruzarDemanda(x.datos.pedidos || []), web: x.datos.web || null,
     propuestas: proponerMetas(x.datos.valores, metasDeEsta), metas: x.metas, analisis: x.analisis, acordado: prev?.analisis?.acciones || [] } };
 }
 
@@ -204,6 +233,7 @@ function limpiarAnalisis(b) {
     funciono: corto(a.funciono, 1500), fallo: corto(a.fallo, 1500),
     acciones: (Array.isArray(a.acciones) ? a.acciones : []).slice(0, 5).map((x) => ({ que: corto(x?.que, 240), quien: corto(x?.quien, 40) })).filter((x) => x.que),
     cupos: [...new Set((Array.isArray(a.cupos) ? a.cupos : []).map((x) => corto(x, 60)).filter(Boolean))].slice(0, 10),
+    grupos: [...new Set((Array.isArray(a.grupos) ? a.grupos : []).map((x) => corto(x, 60)).filter(Boolean))].slice(0, 10),
   };
 }
 function limpiarMetas(m) {
@@ -224,7 +254,7 @@ export function faltaParaAprobar(metas, a) {
 const marcaMem = (s) => `Informe semanal ${s}:`;
 async function guardarMemoria(env, s, a) {
   await env.DB.prepare("DELETE FROM ag_mem WHERE texto LIKE ?").bind(marcaMem(s) + "%").run();
-  const partes = [`Funcionó: ${a.funciono}`, `No funcionó: ${a.fallo}`, `Se decidió: ${a.acciones.map((x) => x.que + (x.quien ? ` (${x.quien})` : "")).join("; ")}`, ...(a.cupos.length ? [`Cupos elegidos: ${a.cupos.join(", ")}`] : [])];
+  const partes = [`Funcionó: ${a.funciono}`, `No funcionó: ${a.fallo}`, `Se decidió: ${a.acciones.map((x) => x.que + (x.quien ? ` (${x.quien})` : "")).join("; ")}`, ...(a.cupos.length ? [`Cupos elegidos: ${a.cupos.join(", ")}`] : []), ...(a.grupos?.length ? [`Productos para mandar por los grupos esta semana: ${a.grupos.join(", ")}`] : [])];
   await env.DB.prepare("INSERT INTO ag_mem (ts, tipo, texto) VALUES (?,?,?)").bind(Date.now(), "decision", corto(`${marcaMem(s)} ${partes.join(". ")}`, 900)).run();
 }
 

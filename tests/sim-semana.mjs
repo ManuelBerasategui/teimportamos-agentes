@@ -104,5 +104,28 @@ chk("ruta del panel", (await (await apiTablero(env, { method: "GET" }, new URL("
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k, src.lastIndexOf("`;")) + "`");
 for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(m[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }
 chk("pestaña Semana", html.includes('data-v="sem">Semana') && html.includes('id="v-sem"'));
+// Web (PostHog) cruzada con WhatsApp
+{
+  const d = S.cruzarDemanda([{ producto: "malla", personas: 3, ejemplos: ["mallas dama"] }], { busquedas: [{ que: "mallas", personas: 5 }, { que: "camiseta", personas: 4 }, { que: "vaper", personas: 9 }, { que: "va", personas: 2 }],
+    productos: [{ que: "Mallas Retro y Billabong Importadas", personas: 6 }, { que: "Jordan Retro 4", personas: 1 }], clicsProducto: [{ que: "Jordan Retro 4", personas: 1 }] });
+  const m = d.find((x) => x.producto === "malla");
+  chk("cruce: WhatsApp, búsquedas y vistas del mismo producto en una fila", m && m.whatsapp === 3 && m.busquedas === 5 && m.vistas === 6 && d[0] === m);
+  chk("cruce: lo que solo se busca en la web también aparece", d.some((x) => x.producto === "camiseta" && x.busquedas === 4 && x.whatsapp === 0));
+  chk("cruce: lo prohibido y lo de un solo caso no aparecen", !d.some((x) => /vap/.test(x.producto)) && d.some((x) => x.producto === "jordan" && x.total === 2) && !d.some((x) => x.producto === "va"));
+  chk("cruce: sin web queda lo de WhatsApp", S.cruzarDemanda([{ producto: "termo", personas: 2 }]).length === 1);
+  const consultas = [], viejo = globalThis.fetch;
+  globalThis.fetch = async (url, o) => { const q = JSON.parse(o.body).query; consultas.push(q.query || ""); if (/insights\//.test(url)) return new Response(JSON.stringify({ results: [] }));
+    const s = q.query || ""; const r = /count\(DISTINCT if/.test(s) ? [[120, 30, 4, 1]] : /catalog_search/.test(s) ? [["mallas", 5]] : /catalog_filter/.test(s) ? [["Perfumes Arabes", 7]] : /\/producto\//.test(s) ? [["/producto/x", 6, "Mallas Retro | Te Importamos"]] : [];
+    return new Response(JSON.stringify({ results: r })); };
+  const envW = { ...env, POSTHOG_PERSONAL_KEY: "phx_x", POSTHOG_PROJECT_ID: "1" };
+  const r = await S.medirSemana(envW, "2026-12-06", dom);
+  globalThis.fetch = viejo;
+  chk("web: visitantes, clics, carrito y compras", r.valores.visitantes_web === 120 && r.valores.clics_wa === 30 && r.valores.carrito_web === 4 && r.valores.compras_web === 1);
+  chk("web: la semana con fechas fijas", consultas.some((s) => s.includes("toDateTime('2026-12-06 03:00:00', 'UTC')") && s.includes("toDateTime('2026-12-13 03:00:00', 'UTC')")));
+  chk("web: categorías y búsquedas en el informe", r.web.categorias[0].que === "Perfumes Arabes" && r.web.busquedas[0].que === "mallas" && r.demanda.some((x) => x.producto === "malla" && x.busquedas === 5));
+  chk("web: sin claves no hay dato, no cero", (await S.medirSemana(env, "2026-12-06", dom)).valores.visitantes_web === null);
+  const p = fs.readFileSync("src/panel-p.js", "utf8");
+  chk("panel: marcar para grupos y pasarlo al texto", /data-grupo/.test(p) && /Para mandar por los grupos/.test(p));
+}
 console.log(`sim-semana: ${ok} ok, ${mal} fallas`);
 if (mal) process.exitCode = 1;

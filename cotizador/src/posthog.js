@@ -278,3 +278,43 @@ export async function fotoWeb(env, { dias = FOTO_CADA_DIAS, ahora = Date.now() }
   const texto = secciones.map((s) => `${s.nombre}${s.tipo === "embudo" ? " (embudo)" : ""}: ${s.lineas.join(" · ")}`).join("\n").slice(0, 6000);
   return { ok: true, ts: ahora, dia, dias, secciones, avisos, texto };
 }
+
+// ---------- La web en una semana exacta (para el informe del domingo) ----------
+// Qué busca la gente, qué categorías y productos mira, cuántos visitantes y clics a WhatsApp. Fechas fijas (no "últimos 7 días"),
+// así la foto del domingo no cambia si se vuelve a medir. Solo lee. Sin claves devuelve null y el informe sigue igual.
+const sinComillas = (s) => String(s || "").replace(/[^a-zA-Z0-9_$]/g, "");
+// Qué propiedad usa cada evento: la del insight guardado ("Qué buscan", "Categorías más vistas"); si no hay, las de siempre
+async function propiedadDe(env, evento, comunes) {
+  try {
+    for (const i of await insightsGuardados(env)) {
+      const s = i.query?.source; if (s?.series?.[0]?.event !== evento) continue;
+      const b = s.breakdownFilter?.breakdown ?? s.breakdownFilter?.breakdowns?.[0]?.property;
+      if (typeof b === "string" && b) return [sinComillas(b)];
+    }
+  } catch {}
+  return comunes;
+}
+export async function webSemana(env, desde, hasta) {
+  if (!env.POSTHOG_PERSONAL_KEY || !env.POSTHOG_PROJECT_ID) return null;
+  const f = (ms) => `toDateTime('${new Date(ms).toISOString().slice(0, 19).replace("T", " ")}', 'UTC')`;
+  const en = `timestamp >= ${f(desde)} AND timestamp < ${f(hasta)}`;
+  const prop = (l) => `coalesce(${l.map((p) => `nullIf(trim(toString(properties.${p})), '')`).join(", ")})`;
+  const [pb, pc] = await Promise.all([propiedadDe(env, "catalog_search", ["query", "termino", "search", "q", "term"]), propiedadDe(env, "catalog_filter", ["categoria", "category", "cat"])]);
+  const [tot, busq, cats, prods, wa] = await Promise.all([
+    hogql(env, `SELECT count(DISTINCT if(event = '$pageview', person_id, NULL)), countIf(event IN ('whatsapp_click','home_whatsapp_flotante','import_link_whatsapp')), count(DISTINCT if(event = 'add_to_cart', person_id, NULL)), count(DISTINCT if(event = 'order_placed', person_id, NULL)) FROM events WHERE ${en}`),
+    hogql(env, `SELECT lower(${prop(pb)}) k, count(DISTINCT person_id) p FROM events WHERE event = 'catalog_search' AND ${en} AND k IS NOT NULL GROUP BY k ORDER BY p DESC LIMIT 40`),
+    hogql(env, `SELECT ${prop(pc)} k, count(DISTINCT person_id) p FROM events WHERE event = 'catalog_filter' AND ${en} AND k IS NOT NULL AND lower(k) NOT IN ('todas','todos','all') GROUP BY k ORDER BY p DESC LIMIT 15`),
+    hogql(env, `SELECT properties.$pathname k, count(DISTINCT person_id) p, any(properties.$title) t FROM events WHERE event = '$pageview' AND ${en} AND startsWith(properties.$pathname, '/producto/') GROUP BY k ORDER BY p DESC LIMIT 15`),
+    hogql(env, `SELECT toString(properties.producto) k, count(DISTINCT person_id) p FROM events WHERE event = 'whatsapp_click' AND ${en} AND nullIf(toString(properties.producto), '') IS NOT NULL GROUP BY k ORDER BY p DESC LIMIT 15`),
+  ]);
+  const [v, c, ca, co] = (tot[0] || []).map((x) => +x || 0);
+  const pf = prods.map(([p, n, t]) => ({ p, c: +n, t }));
+  const nombres = await nombrarPaginas(pf, pf.length ? await nombresProductos(env).catch(() => ({})) : {});
+  return {
+    visitantes: v, clics_wa: c, carrito: ca, compras: co,
+    busquedas: busq.map(([k, p]) => ({ que: String(k).slice(0, 60), personas: +p })),
+    categorias: cats.map(([k, p]) => ({ que: nombreValor(k), personas: +p })),
+    productos: nombres.filter((x) => x.n).map((x) => ({ que: String(x.n).slice(0, 70), personas: x.c })),
+    clicsProducto: wa.map(([k, p]) => ({ que: String(k).slice(0, 70), personas: +p })),
+  };
+}
