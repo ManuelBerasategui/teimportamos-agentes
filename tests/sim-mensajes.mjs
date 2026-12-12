@@ -111,6 +111,15 @@ msg("g1@g.us", 1, "Llegó el cupo de [mes]. Detrás de escena: hoy estuvimos con
 msg("c9", 0, "hola, cuanto tarda en llegar desde las fabricas?", T + 2 * D + H);
 v = await X.verMensajes(env);
 chk("una plantilla sin completar no cuenta como mensaje ni se lleva consultas", !v.mensajes.some((x) => /\[mes\]/.test(x.texto)) && !v.mensajes.some((x) => x.quienes.some((q) => q.conv === "c9")));
+const T2 = T + 3 * D;
+msg("g1@g.us", 1, "Llegaron termos 🔥 manden **\"termo\"** al privado y les paso precios", T2);
+msg("c11", 0, "Termos", T2 + 30 * H);                                   // sin producto anotado, pero mandó la palabra
+msg("c12", 1, "hola, te paso los termos?", T2 + H); msg("c12", 0, "termo", T2 + 2 * H);   // le escribimos, pero mandó la palabra: cuenta
+msg("c13", 0, "hola", T2 + H); db.prepare("INSERT INTO w_conv (conv,grupo,producto) VALUES ('c14',0,'termos')").run();
+msg("c14", 0, "Hola! Quiero info para importar (H2)", T2 + H);          // vino de una historia
+v = await X.verMensajes(env);
+{ const tm = v.mensajes.find((x) => /termos/i.test(x.texto)); chk("mandar la palabra es seguro, aunque le hayamos escrito o no tenga producto", tm && tm.palabra === "termo" && tm.quienes.filter((q) => q.como === "palabra").map((q) => q.conv).sort().join() === "c11,c12" && tm.seguras === 2);
+  chk("un 'hola' no cuenta y quien vino de una historia tampoco", tm && !tm.quienes.some((q) => q.conv === "c13" || q.conv === "c14")); }
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k0 = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k0, src.lastIndexOf("`;")) + "`");
 for (const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(s[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }
 chk("pestaña Mensajes", html.includes('data-v="msj">Mensajes') && html.includes('id="v-msj"'));

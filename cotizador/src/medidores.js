@@ -117,6 +117,15 @@ const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-
 const COMUNES = new Set("hola buenas precio precios unidad unidades pedido pedidos cupo cupos oferta combo combos envio envios stock disponible disponibles quiero info consulta mayorista china argentina importamos importacion rosario dolares pesos total puesto semana manana tarde gracias saludos fotos foto pedir lista listas modelos modelo color colores pasar saber tenes tienes necesito necesitaba antes catalogo estaba buscar cuantas cuantos cuanto hacer primero puedo tengo vender venden venta revender local estoy queria importar mensaje nada como estan chicos algo otro otra tambien pensar interesa grupo todos esta este para como desde hasta tiene tienen mandame escribime privado nuevo nuevos nueva productos producto calidad image video audio archivo cotizar cotizo cotizacion cotizaciones cotizamos fabrica fabricas aduana traer traemos costo costos negocio mercaderia proveedor proveedores comprar compramos compra llega llegan llego minimo dias tiempo importador importadora".split(" "));
 const claves = (t) => new Set(norm(t).split(" ").filter((w) => w.length >= 4 && !/^\d+$/.test(w) && !COMUNES.has(w)));
 const raiz = (w) => w.replace(/(es|s)$/, "");   // "mallas" y "malla" son el mismo producto
+// "Mandame 'malla'", "manden **\"malla\"** al privado", "escribí SUECO": la palabra que pide el mensaje. Quien la manda, escribió por ese mensaje
+export function palabraClave(t) {
+  const s = String(t || "").replace(/[*_~]/g, "");
+  const m = /\b(?:mand|escrib|envi|pon|dec)[a-záéíóú]*\s+(?:(?:la palabra|al privado|por privado)\s+)?["“'«]\s*([^"”'»\n]{2,20}?)\s*["”'»]/i.exec(s) || /\b(?:[Mm]and|[Ee]scrib|[Ee]nvi)[a-záéíóú]*\s+(?:la palabra\s+)?([A-ZÑ][A-ZÑ0-9]{2,14})\b/.exec(s);
+  return m ? norm(m[1]).split(" ").map(raiz).join(" ") : "";
+}
+const mandoPalabra = (texto, palabra) => !!palabra && (" " + norm(texto).split(" ").slice(0, 4).map(raiz).join(" ") + " ").includes(" " + palabra + " ");
+// "(H2)" al final del mensaje precargado de un link: vino de una historia (H), la bio (B), un anuncio (A)… Solo G es de un grupo
+const otroCanal = (texto) => { const c = /\(([A-Z])\d{1,4}\)/.exec(String(texto || ""))?.[1]; return !!c && c !== "G"; };
 const stanza = (id) => String(id || "").split(".").pop();   // el id de WhatsApp es el último tramo (los grupos traen puntos en el medio)
 
 // "(image) texto" o "(image)" solo: así guarda el lector las fotos y los archivos
@@ -141,7 +150,7 @@ export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 2
   const anotar = (m, texto, media) => {
     const k = diaAR(m.ts) + "|" + (norm(texto).slice(0, 120) || (media ? "foto:" + m.conv : m.id));
     const g = m.nombre || "Grupo sin nombre";
-    const x = msgs.get(k) || { ts: m.ts, texto: corto(texto || m.texto, 200), completo: texto, foto: false, grupos: new Set(), claves: claves(texto), respuestas: new Map() };
+    const x = msgs.get(k) || { ts: m.ts, texto: corto(texto || m.texto, 200), completo: texto, foto: false, grupos: new Set(), claves: claves(texto), palabra: palabraClave(texto), respuestas: new Map() };
     if (media) x.foto = true;
     x.grupos.add(g); msgs.set(k, x); porStanza.set(stanza(m.id), x); porGrupo.set(g, (porGrupo.get(g) || 0) + 1); envios++;
     return x;
@@ -164,7 +173,12 @@ export async function atribuirGrupos(env, desde, { maxGrupos = 3000, maxPriv = 2
   const lista = [...msgs.values()].sort((a, b) => a.ts - b.ts);
   for (const p of priv) {
     const citado = p.re && porStanza.get(p.re), pide = pideRespuesta(p.texto) !== false;
-    if (citado) { const r = citado.respuestas.get(p.conv); citado.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true, ts: r?.ts ?? p.ts, pide: pide || !!r?.pide }); continue; }
+    if (citado) { const r = citado.respuestas.get(p.conv); citado.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true, como: "citó", ts: r?.ts ?? p.ts, pide: pide || !!r?.pide }); continue; }
+    if (otroCanal(p.texto)) continue;
+    // Mandó la palabra que pedía un mensaje de las últimas 48 h: seguro, aunque le hayamos escrito antes
+    let porPalabra = null;
+    for (let i = lista.length - 1; i >= 0 && !porPalabra; i--) { const x = lista[i]; if (x.ts > p.ts) continue; if (p.ts - x.ts > 2 * DIA) break; if (mandoPalabra(p.texto, x.palabra)) porPalabra = x; }
+    if (porPalabra) { const r = porPalabra.respuestas.get(p.conv); if (!r || !r.exacta) porPalabra.respuestas.set(p.conv, { conv: p.conv, nombre: p.nombre || "", texto: corto(p.texto), exacta: true, como: "palabra", ts: p.ts, pide: true }); continue; }
     // Probable: escribió por privado dentro de las 24 h y el producto que pidió (el que anota el lector en su chat) está en
     // el mensaje del grupo. Si hay varios de ese producto, cuenta para el más reciente. Chat sin producto anotado: no se atribuye.
     const w = new Set([...claves(p.producto)].map(raiz).filter((x) => x.length >= 4));

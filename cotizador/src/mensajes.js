@@ -68,7 +68,7 @@ export async function medirMensajes(env, desde, ahora = Date.now()) {
     const rs = [...x.respuestas.values()].filter((r) => r.pide);   // un "gracias" no es una consulta
     return { ts: x.ts, texto: x.completo, foto: x.foto, grupos: x.grupos.size, nombres: [...x.grupos], personas: rs.length, seguras: rs.filter((r) => r.exacta).length,
       cotizaron: rs.filter((r) => despues(r, "cotizacion", 7)).length, compraron: rs.filter((r) => despues(r, "venta", 30)).length,
-      convs: rs.map((r) => r.conv), quienes: rs.slice(0, 12).map((r) => ({ conv: r.conv, nombre: r.nombre, texto: r.texto, exacta: r.exacta })),
+      convs: rs.map((r) => r.conv), quienes: rs.slice(0, 12).map((r) => ({ conv: r.conv, nombre: r.nombre, texto: r.texto, exacta: r.exacta, como: r.como || "" })), palabra: x.palabra || "",
       fresco: ahora - x.ts < DIA, caido: caidas.some((c) => c.desde < x.ts + DIA && (c.hasta || ahora) > x.ts) };
   });
   return { mensajes, sinTexto, cortado, grupos: todosLosGrupos, excluidos };
