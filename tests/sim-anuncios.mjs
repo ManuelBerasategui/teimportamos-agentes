@@ -93,6 +93,33 @@ let v2 = await A.verAnuncios(env2, "felipe", en3); await A.apiAnuncios(env2, { m
 chk("se separan una sola vez", v2.responsableSemana === "felipe" && v2.responsable === "bera");
 const w = fs.readFileSync("src/worker.js", "utf8"); chk("el domingo lo analiza la IA", /cronSemana\(env, evento\.scheduledTime \|\| Date\.now\(\), iaJSON,/.test(w)); chk("el cron está conectado", /await cronAnuncios\(env/.test(w) && /import \{ cronAnuncios \}/.test(w));
 
+// Puesto por impresiones
+chk("el puesto es una señal si está entre los 10 primeros", A.senales({ puesto: 3, puesto_en: "mallas" }).fuertes.join() === 'puesto 3 por impresiones en "mallas"' && !A.senales({ puesto: 25 }).fuertes.length);
+chk("rechaza un puesto imposible", !(await api({ ...bueno, link: "https://www.tiktok.com/@a/video/11", puesto: "0" }, en3)).ok);
+tg = []; v = await api({ ...bueno, link: "https://www.tiktok.com/@a/video/11", puesto: "2", puesto_en: "mallas" }, en3);
+chk("guarda el puesto y lo avisa", v.ganadores[0].puesto === 2 && v.ganadores[0].puesto_en === "mallas" && /puesto 2 por impresiones en "mallas"/.test(tg[0].text));
+const viejo = new DatabaseSync(":memory:"), st3 = (sql, b = []) => ({ bind: (...x) => st3(sql, x), run: async () => viejo.prepare(sql).run(...b), first: async () => viejo.prepare(sql).get(...b) ?? null, all: async () => ({ results: viejo.prepare(sql).all(...b) }) });
+viejo.exec("CREATE TABLE kv (k TEXT PRIMARY KEY, v TEXT, exp INTEGER); CREATE TABLE anu_gan (id INTEGER PRIMARY KEY AUTOINCREMENT, dia TEXT, link TEXT UNIQUE, producto TEXT, anunciante TEXT, pais TEXT, activo_desde TEXT, versiones INTEGER, gancho TEXT, porque TEXT, idea TEXT, estado TEXT DEFAULT 'nuevo', resultado TEXT, quien TEXT, ts INTEGER, editado_ts INTEGER); INSERT INTO anu_gan (dia,link,producto,pais) VALUES ('2026-12-13','https://x.com/1','de antes','AR')");
+const env3 = { DB: { prepare: (s) => st3(s), batch: async (a) => { for (const x of a) await x.run(); } } }, v3 = await A.apiAnuncios(env3, { method: "POST" }, { ...bueno, puesto: 4 }, "felipe", en3);
+chk("la base que ya existía se actualiza sin perder nada", v3.ok && v3.ganadores.length === 2 && v3.ganadores[0].puesto === 4);
+// Varios para mirar
+const pegado = `[08:23, 12/15/2026] Manuel: https://www.facebook.com/ads/library/?id=111
+
+https://www.facebook.com/ads/library/?id=222
+https://www.facebook.com/ads/library/?id=222
+[12:04, 12/15/2026] Manuel: https://www.facebook.com/ads/library/?active_status=active&search_type=page&view_all_page_id=914100601794185Anunciante\tLink\tEn circulacion desde\tTipo
+Marca Uno\thttps://www.facebook.com/ads/library/?id=333\t17/11/2026\tMayorista importado\tPreventa; al llegar sube 20-25%\tTexto completo\tPuesto 3 de 16
+Trucho\thttps://malo.com/?id=4\t17/11/2026`;
+tg = []; v = await api({ accion: "mirar", texto: pegado }, en3); const m3 = v.mirar.find((x) => /id=333$/.test(x.link));
+chk("lee varios de un chat y de una planilla", v.ok && v.agregados === 4 && m3.anunciante === "Marca Uno" && m3.activo_desde === "2026-11-17" && m3.tipo === "Mayorista importado" && /20-25%/.test(m3.ofrece) && m3.puesto === 3 && m3.total === 16);
+chk("no toma como marca lo que dice el chat", v.mirar.find((x) => /id=111$/.test(x.link)).anunciante === "");
+chk("acepta la página de una marca", v.mirar.some((x) => /view_all_page_id=914100601794185&/.test(x.link)));
+chk("para mirar no avisa ni cuenta como ganador", !tg.length && v.ganadores.length === (await A.verAnuncios(env, "felipe", en3)).ganadores.length && !v.ganadores.some((x) => /id=333$/.test(x.link)));
+v = await api({ accion: "mirar", texto: pegado }, en3); chk("pegarlos de nuevo no los repite", v.agregados === 0 && v.repetidos === 4 && v.mirar.length === 4);
+chk("sin links lo dice", /No encontré/.test((await api({ accion: "mirar", texto: "hola" }, en3)).error));
+v = await api({ ...bueno, link: "https://www.facebook.com/ads/library/?id=333" }, en3); chk("al cargarlo como ganador sale de la lista", v.ok && v.mirar.length === 3);
+v = await api({ accion: "mirar_quitar", id: v.mirar[0].id }, en3); chk("se puede quitar", v.mirar.length === 2);
+
 const src = fs.readFileSync("src/panel-p.js", "utf8"), k0 = src.indexOf("String.raw`") + 11, html = eval("String.raw`" + src.slice(k0, src.lastIndexOf("`;")) + "`");
 for (const s of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) { try { new Function(s[1]); chk("js compila", true); } catch (e) { chk("js: " + e.message, false); } }
 chk("pestaña Anuncios", html.includes('data-v="anu">Anuncios') && html.includes('id="v-anu"'));

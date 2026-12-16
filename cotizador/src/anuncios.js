@@ -27,14 +27,23 @@ const RESPUESTAS = { no_busque: "No busqué", no_encontre: "Busqué y no encontr
 const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS anu_turno (dia TEXT PRIMARY KEY, estado TEXT, nota TEXT, quien TEXT, aviso_ts INTEGER, insistio_ts INTEGER, resp_ts INTEGER)",
   "CREATE TABLE IF NOT EXISTS anu_gan (id INTEGER PRIMARY KEY AUTOINCREMENT, dia TEXT, link TEXT UNIQUE, producto TEXT, anunciante TEXT, pais TEXT, activo_desde TEXT, versiones INTEGER, gancho TEXT, porque TEXT, idea TEXT, estado TEXT DEFAULT 'nuevo', resultado TEXT, quien TEXT, ts INTEGER, editado_ts INTEGER)",
+  // Anuncios que pasó alguien y todavía nadie miró: no son ganadores, no cuentan en el turno ni en el informe del domingo y no avisan por Telegram
+  "CREATE TABLE IF NOT EXISTS anu_ref (id INTEGER PRIMARY KEY AUTOINCREMENT, link TEXT UNIQUE, anunciante TEXT, activo_desde TEXT, tipo TEXT, ofrece TEXT, puesto INTEGER, total INTEGER, quien TEXT, ts INTEGER)",
 ];
 let listo = null;
-async function preparar(env) { if (listo === env.DB) return; await env.DB.batch(ESQUEMA.map((x) => env.DB.prepare(x))); listo = env.DB; }
+async function preparar(env) {
+  if (listo === env.DB) return;
+  await env.DB.batch(ESQUEMA.map((x) => env.DB.prepare(x)));
+  // puesto: lugar en la biblioteca de Meta ordenada por impresiones, contando desde arriba; puesto_en: qué se había buscado
+  if (!(await env.DB.prepare("SELECT puesto_en FROM anu_gan LIMIT 1").all().then(() => true, () => false))) for (const c of ["puesto INTEGER", "puesto_en TEXT"]) await env.DB.prepare("ALTER TABLE anu_gan ADD COLUMN " + c).run().catch(() => {});
+  listo = env.DB;
+}
 
 // Un anuncio que no vende se apaga: si hace mucho que corre o tiene varias versiones, alguien le está poniendo plata porque rinde
 export function senales(a, ahora = Date.now()) {
   const dias = a.activo_desde ? nDia(diaAR(ahora)) - nDia(a.activo_desde) : null, s = [];
   if (dias >= 30) s.push(`${dias} días activo`); if (a.versiones >= 3) s.push(`${a.versiones} versiones`);
+  if (a.puesto >= 1 && a.puesto <= 10) s.push(`puesto ${a.puesto} por impresiones${a.puesto_en ? ` en "${a.puesto_en}"` : ""}`);
   return { dias, fuertes: s };
 }
 
@@ -86,10 +95,11 @@ export async function cronAnuncios(env, ts = Date.now(), base = "") {
 export async function verAnuncios(env, quien, ahora = Date.now()) {
   await preparar(env); await separarResponsables(env);
   const hoy = diaAR(ahora), turno = turnoActual(ahora);
-  const [turnos, ganadores, filas, responsable, mio, general, responsableSemana] = await Promise.all([
+  const [turnos, ganadores, filas, responsable, mio, general, responsableSemana, mirar] = await Promise.all([
     todas(env, "SELECT * FROM anu_turno WHERE dia>=? ORDER BY dia DESC", masDias(hoy, -30)), todas(env, "SELECT * FROM anu_gan ORDER BY id DESC LIMIT 200"),
     todas(env, "SELECT conv, producto FROM w_conv WHERE grupo=0 AND COALESCE(prov,0)=0 AND COALESCE(producto,'')<>'' AND ult_cliente_ts>=?", ahora - 30 * DIA).catch(() => []),
-    kvGet(env, "anu_responsable"), chatDe(env, quien), chatGeneral(env), kvGet(env, "sem_responsable")]);
+    kvGet(env, "anu_responsable"), chatDe(env, quien), chatGeneral(env), kvGet(env, "sem_responsable"),
+    todas(env, "SELECT * FROM anu_ref ORDER BY id LIMIT 200")]);
   // Cuenta desde el primer turno que existió, no desde antes de que hubiera pestaña
   const primero = [...turnos.map((t) => t.dia), ...ganadores.map((g) => g.dia)].sort()[0] || turno, cuenta = { encontre: 0, no_encontre: 0, no_busque: 0, sin_respuesta: 0 }, historia = [];
   for (let d = turno; d >= primero && d >= masDias(hoy, -30); d = masDias(d, -2)) {
@@ -101,6 +111,7 @@ export async function verAnuncios(env, quien, ahora = Date.now()) {
   return {
     hoy, turno, proximo: masDias(turno, 2), actual: historia[0], cuenta, historia, paises: PAISES, estados: ESTADOS, buscar: [...new Set([...ROPA, ...pedidos.filter((p) => !ROPA.some((r) => r.startsWith(p)))])],
     ganadores: ganadores.map((g) => ({ ...g, senales: senales(g, ahora) })),
+    mirar: mirar.map((x) => ({ ...x, dias: senales(x, ahora).dias })),
     avisos: { mio: !!mio, general: !!general, hay: !!env.TELEGRAM_TOKEN }, responsable: responsable || "", responsableSemana: responsableSemana || "", yo: quien || "",
   };
 }
@@ -114,13 +125,31 @@ export function leerAnuncio(link) {
   return /^(facebook\.com|fb\.watch|instagram\.com|tiktok\.com|(ads|library|vm|vt)\.tiktok\.com|youtube\.com|youtu\.be)$/.test(h) && u.pathname.length > 1 ? (u.origin + u.pathname + (/youtube|library|ads\./.test(h) ? u.search : "")).slice(0, 500) : null;
 }
 
+// Varios juntos, como se copian de una planilla (marca, link, fecha, tipo, qué ofrece) o de un chat. Un anuncio por renglón
+const fechaIso = (t) => { const m = String(t || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/), d = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : ""; return d && !isNaN(Date.parse(d)) ? d : ""; };
+export function leerVarios(texto) {
+  const l = new Map();
+  for (const r of String(texto || "").split(/\r?\n/).slice(0, 300)) {
+    const m = r.match(/https:\/\/\S+/); if (!m) continue;
+    // También la página de una marca: abre todos sus anuncios, primero los más vistos
+    const pag = /facebook\.com\/ads\/library/.test(m[0]) && !/[?&]id=\d/.test(m[0]) && (m[0].match(/view_all_page_id=(\d+)/) || [])[1];
+    const link = pag ? `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&search_type=page&view_all_page_id=${pag}&sort_data[mode]=total_impressions&sort_data[direction]=desc` : leerAnuncio(m[0]);
+    if (!link || l.has(link)) continue;
+    const antes = r.slice(0, m.index), c = r.slice(m.index + m[0].length).split("\t").map((x) => x.trim()), desde = fechaIso(c[1]), p = r.match(/puesto (\d+) de (\d+)/i);
+    l.set(link, { link, anunciante: antes.includes("\t") ? corto(antes, 80) : "", activo_desde: desde, tipo: pag ? "Todos los anuncios de la marca" : desde ? corto(c[2], 60) : "", ofrece: desde ? corto(c[3], 300) : "", puesto: p ? +p[1] : null, total: p ? +p[2] : null });
+  }
+  return [...l.values()].slice(0, 60);
+}
+
 function limpiar(b, ahora) {
-  const g = { producto: corto(b.producto, 80), anunciante: corto(b.anunciante, 80), pais: PAISES[b.pais] ? b.pais : "AR", activo_desde: corto(b.activo_desde, 10), versiones: b.versiones === "" || b.versiones == null ? null : Math.floor(+b.versiones), gancho: corto(b.gancho, 200), porque: corto(b.porque, 500), idea: corto(b.idea, 500) };
+  const g = { producto: corto(b.producto, 80), anunciante: corto(b.anunciante, 80), pais: PAISES[b.pais] ? b.pais : "AR", activo_desde: corto(b.activo_desde, 10), versiones: b.versiones === "" || b.versiones == null ? null : Math.floor(+b.versiones), gancho: corto(b.gancho, 200), porque: corto(b.porque, 500), idea: corto(b.idea, 500), puesto: b.puesto === "" || b.puesto == null ? null : Math.floor(+b.puesto), puesto_en: corto(b.puesto_en, 60) };
   if (g.producto.length < 3) throw new Error("Falta el producto");
   if (g.gancho.length < 5) throw new Error("Falta el gancho: lo que se ve o se lee en el primer segundo");
   if (g.porque.length < 15) throw new Error("Escribí por qué es ganador");
   if (g.activo_desde && (!/^\d{4}-\d{2}-\d{2}$/.test(g.activo_desde) || isNaN(Date.parse(g.activo_desde)) || g.activo_desde > diaAR(ahora))) throw new Error("La fecha desde la que está activo no es válida");
   if (g.versiones != null && !(g.versiones >= 1 && g.versiones <= 9999)) throw new Error("La cantidad de versiones no es válida");
+  if (g.puesto != null && !(g.puesto >= 1 && g.puesto <= 9999)) throw new Error("El puesto no es válido: contá desde arriba, el primero es 1");
+  if (g.puesto == null) g.puesto_en = "";
   return g;
 }
 const textoTg = (g, quien, ahora) => { const s = senales(g, ahora).fuertes; return [`Anuncio ganador: ${g.producto}`, g.link, "", `Gancho: ${g.gancho}`, `Por qué: ${g.porque}`, ...(s.length ? [`Señales: ${s.join(", ")}`] : []), ...(g.idea ? [`Para nosotros: ${g.idea}`] : []), "", `${g.anunciante ? g.anunciante + " · " : ""}${PAISES[g.pais]} · lo encontró ${quien || "el equipo"}`].join("\n"); };
@@ -143,9 +172,17 @@ export async function apiAnuncios(env, req, body, quien0, ahora = Date.now()) {
       const link = leerAnuncio(b.link); if (!link) throw new Error("Pegá el link del anuncio. En la biblioteca de Meta: los tres puntitos del anuncio y Copiar enlace");
       const g = { ...limpiar(b, ahora), link }, ya = await env.DB.prepare("SELECT dia, quien FROM anu_gan WHERE link=?").bind(link).first();
       if (ya) throw new Error(`Ese anuncio ya está en el historial (${ya.dia.split("-").reverse().join("/")})`);
-      await env.DB.prepare("INSERT INTO anu_gan (dia,link,producto,anunciante,pais,activo_desde,versiones,gancho,porque,idea,quien,ts,editado_ts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(turno, g.link, g.producto, g.anunciante, g.pais, g.activo_desde, g.versiones, g.gancho, g.porque, g.idea, quien, ahora, ahora).run();
+      await env.DB.prepare("INSERT INTO anu_gan (dia,link,producto,anunciante,pais,activo_desde,versiones,gancho,porque,idea,quien,ts,editado_ts,puesto,puesto_en) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(turno, g.link, g.producto, g.anunciante, g.pais, g.activo_desde, g.versiones, g.gancho, g.porque, g.idea, quien, ahora, ahora, g.puesto, g.puesto_en).run();
+      await env.DB.prepare("DELETE FROM anu_ref WHERE link=?").bind(link).run();   // ya dejó de estar para mirar
       await responder("encontre");
       extra.enviados = await mandar(env, await conectados(env), textoTg(g, quien, ahora));
+    } else if (b.accion === "mirar") {
+      const l = leerVarios(b.texto); if (!l.length) throw new Error("No encontré ningún link de anuncio. Pegá un anuncio por renglón");
+      const ya = new Set((await todas(env, "SELECT link FROM anu_gan UNION SELECT link FROM anu_ref")).map((x) => x.link)), nuevos = l.filter((x) => !ya.has(x.link));
+      if (nuevos.length) await env.DB.batch(nuevos.map((x) => env.DB.prepare("INSERT OR IGNORE INTO anu_ref (link,anunciante,activo_desde,tipo,ofrece,puesto,total,quien,ts) VALUES (?,?,?,?,?,?,?,?,?)").bind(x.link, x.anunciante, x.activo_desde, x.tipo, x.ofrece, x.puesto, x.total, quien, ahora)));
+      extra.agregados = nuevos.length; extra.repetidos = l.length - nuevos.length;
+    } else if (b.accion === "mirar_quitar") {
+      await env.DB.prepare("DELETE FROM anu_ref WHERE id=?").bind(+b.id).run();
     } else if (b.accion === "resultado") {
       const g = await env.DB.prepare("SELECT * FROM anu_gan WHERE id=?").bind(+b.id).first(); if (!g) throw new Error("Ese anuncio ya no está");
       if (!Object.hasOwn(ESTADOS, b.estado)) throw new Error("Elegí cómo le fue");
