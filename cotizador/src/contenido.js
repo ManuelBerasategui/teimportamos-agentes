@@ -44,6 +44,7 @@ export function normalizar(x, previo = {}) {
   if (o.hora && !/^\d{1,2}:\d{2}$/.test(o.hora)) o.hora = "";
   if (x.estado !== undefined) { const e = txt(x.estado, 12).toLowerCase(); if (!["pendiente", "hecho"].includes(e)) throw new Error(`estado "${e}" no va (pendiente o hecho)`); o.estado = e; }
   if (x.propuesta !== undefined) o.propuesta = !!x.propuesta;
+  if (x.fijo !== undefined) o.fijo = !!x.fijo;   // fijo: la replanificación no lo toca ni lo mueve
   o.estado = o.estado || "pendiente";
   if (!o.tema) throw new Error(`falta el tema de ${tipo} ${o.n} del ${dia}`);
   o.id = idDe(o);
@@ -76,7 +77,7 @@ async function videosParaSubir(env) {
   try { return (await env.DB.prepare("SELECT codigo, titulo, cuenta FROM prod_videos WHERE estado='hecho' ORDER BY codigo").all()).results || []; } catch { return []; }
 }
 
-const linea = (x) => `${x.tipo === "historia" ? "Historia" : x.tipo === "video" ? "Video" : "Carrusel"} ${x.n}${x.hora ? ` (${x.hora})` : ""}: ${x.tema}${x.detalle ? ` — ${x.detalle}` : ""}${x.palabra ? ` · palabra ${x.palabra}` : ""}${x.estado === "hecho" ? " ✓ ya subida" : ""}${x.propuesta ? " (propuesta sin confirmar)" : ""}`;
+const linea = (x) => `${x.fijo ? "📌 " : ""}${x.tipo === "historia" ? "Historia" : x.tipo === "video" ? "Video" : "Carrusel"} ${x.n}${x.hora ? ` (${x.hora})` : ""}: ${x.tema}${x.detalle ? ` — ${x.detalle}` : ""}${x.palabra ? ` · palabra ${x.palabra}` : ""}${x.estado === "hecho" ? " ✓ ya subida" : ""}${x.propuesta ? " (propuesta sin confirmar)" : ""}`;
 export function textoDia(items, dia) {
   const del = items.filter((x) => x.dia === dia);
   if (!del.length) return `${nombreDia(dia)}: nada cargado.`;
@@ -152,13 +153,118 @@ export async function confirmarSiAprueba(env, texto, hoy = diaAR()) {
   const dias = [...new Set(prop.map((x) => x.dia))];
   return { respuesta: `Listo, confirmé la propuesta: ${prop.length} publicaciones entre el ${nombreDia(dias[0])} y el ${nombreDia(dias[dias.length - 1])}. Ya son el plan; las ves en "Lo que hay que publicar" y te las digo cuando preguntes qué subir.` };
 }
+// ---------- REPLANIFICAR: Manuel da una orientación y se rearma el día; lo que no entra pasa al día siguiente ----------
+// La IA solo decide QUÉ va hoy (lista corta por cuenta). Mover, renumerar y correr lo desplazado lo hace este código,
+// sin tope de renglones. Antes de tocar nada se guarda una copia para poder deshacer con un botón o diciendo "deshacé".
+const RE_ORIENTAR = /\b(orient\w*|enfoc\w*|enfoqu\w*|reorden\w*|replanif\w*|reacomod\w*|reorganiz\w*|prioriz\w*|readapt\w*|adapt\w*|foco|centremos|cambiemos todo|todo (a|para|sobre))\b/;
+export const pideReplanificar = (texto) => { const t = norm(texto); return RE_ORIENTAR.test(t) && /\b(historias?|videos?|carrusel\w*|plan|hoy|manana|todo|todas|estructura|semana)\b/.test(t); };
+const RE_DESHACER = /^(deshace|deshacelo|deshacer|volve atras|volve para atras|como estaba|dejalo como estaba|no,? deshace\w*)( (la replanificacion|el cambio|todo|eso))?$/;
+export const pideDeshacer = (texto) => RE_DESHACER.test(norm(texto).replace(/[!.¡ ]+$/g, "").replace(/[é]/g, "e").trim());
+// "Pasá lo que no subí (hoy) a mañana": sin IA
+export const pideArrastrar = (texto) => { const t = norm(texto); return /\b(pas\w*|move\w*|corr\w*|llev\w*|dej\w*)\b/.test(t) && /\b(no (las |lo )?(subi|subo|llego|llegue)|pendientes?|quedaron|lo que falta|que faltan?|sin subir)\b/.test(t) && /\bmanana\b/.test(t); };
+// Qué entiende de la orden: qué cuentas, qué tipo y desde qué día
+export function alcanceOrden(texto, hoy = diaAR()) {
+  const t = norm(texto);
+  const cuentas = /\bmoda\b/.test(t) && !/\bprincipal\b/.test(t) ? ["moda"] : /\bprincipal\b/.test(t) && !/\bmoda\b/.test(t) ? ["principal"] : /\b(las dos|ambas|todas las cuentas)\b/.test(t) ? CUENTAS : ["principal"];
+  const tipo = /\bvideos?\b/.test(t) && !/\bhistorias?\b/.test(t) ? "video" : /\bcarrusel/.test(t) && !/\bhistorias?\b/.test(t) ? "carrusel" : "historia";
+  const dia = /\bmanana\b/.test(t) && !/\bhoy\b/.test(t) ? sumar(hoy, 1) : hoy;
+  return { cuentas, tipo, dia };
+}
+const fijoO = (x) => x.estado === "hecho" || x.fijo;
+// Mueve "llegan" al principio de "dia" y corre lo que no entra al día siguiente, en cascada (como mucho 21 días).
+function encolar(items, llegan, { dia, cuenta, tipo }, movidas, tope = 21) {
+  let cola = llegan.slice();
+  for (let k = 0; cola.length && k < tope; k++, dia = sumar(dia, 1)) {
+    const del = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo);
+    const fijos = del.filter(fijoO), libres = del.filter((x) => !fijoO(x));
+    const cupo = Math.max(del.length, 5);
+    const entran = [...cola, ...libres].slice(0, Math.max(0, cupo - fijos.length));
+    const sobran = [...cola, ...libres].slice(entran.length);
+    for (const x of del) if (!fijoO(x)) items.splice(items.indexOf(x), 1);
+    numerar(items, fijos, entran, { dia, cuenta, tipo }, movidas);
+    cola = sobran;
+  }
+}
+// Pone los renglones de "nuevos" en ese día en los números que dejan libres los fijos
+function numerar(items, fijos, nuevos, { dia, cuenta, tipo }, movidas) {
+  const usados = new Set(fijos.map((x) => x.n)); let n = 1;
+  for (const x of nuevos) {
+    while (usados.has(n)) n++;
+    const de = x.dia;
+    const o = { ...x, dia, cuenta, tipo, n, propuesta: true, quien: "replanificación", ts: Date.now() };
+    if (de && de !== dia) { o.nota = txt(`movida desde el ${nombreDia(de)}`, 300); movidas.push({ tema: x.tema, de, a: dia }); }
+    o.id = idDe(o); items.push(o); usados.add(n);
+  }
+}
+// orden: { [cuenta]: [ {id} para dejar uno que ya estaba | {tema, detalle, palabra} nuevo ] }
+export async function replanificar(env, orden, { dia = diaAR(), tipo = "historia" } = {}) {
+  const items = await leerTodo(env), copia = JSON.parse(JSON.stringify(items));
+  const porId = new Map(items.map((x) => [x.id, x])), movidas = [], hoyQueda = {}, errores = [];
+  for (const [cuenta, lista] of Object.entries(orden || {})) {
+    if (!CUENTAS.includes(cuenta) || !Array.isArray(lista) || !lista.length) continue;
+    const del = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo);
+    const fijos = del.filter(fijoO), libres = del.filter((x) => !fijoO(x));
+    const nuevos = [], usados = new Set();
+    for (const r of lista.slice(0, 10)) {
+      const previo = r?.id ? porId.get(r.id) : null;
+      if (previo) { if (!fijoO(previo) && !usados.has(previo.id) && previo.cuenta === cuenta && previo.tipo === tipo) { usados.add(previo.id); nuevos.push(previo); } continue; }
+      const tema = txt(r?.tema, 160); if (!tema) { errores.push("un renglón sin tema"); continue; }
+      nuevos.push({ tema, detalle: txt(r.detalle, 600), palabra: txt(r.palabra, 30).toUpperCase(), estado: "pendiente" });
+    }
+    if (!nuevos.length) continue;
+    // Lo que estaba hoy y no quedó: se corre a mañana (al principio), y lo de mañana se corre si no entra
+    const desplazados = libres.filter((x) => !usados.has(x.id));
+    for (const x of [...libres, ...nuevos.filter((y) => y.id && y.dia !== dia)]) { const i = items.indexOf(x); if (i >= 0) items.splice(i, 1); }
+    numerar(items, fijos, nuevos, { dia, cuenta, tipo }, []);
+    encolar(items, desplazados, { dia: sumar(dia, 1), cuenta, tipo }, movidas);
+    hoyQueda[cuenta] = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo).sort((a, b) => a.n - b.n);
+  }
+  if (!Object.keys(hoyQueda).length) return { ok: false, errores: errores.length ? errores : ["no llegó ninguna historia para hoy"] };
+  await guardarCopia(env, copia);
+  await guardarTodo(env, items);
+  return { ok: true, dia, hoy: hoyQueda, movidas, errores };
+}
+// "Pasá lo que no subí a mañana": lo pendiente (no fijo) de ese día va al principio del siguiente
+export async function arrastrar(env, { dia = diaAR(), cuentas = CUENTAS, tipo = "historia" } = {}) {
+  const items = await leerTodo(env), copia = JSON.parse(JSON.stringify(items)), movidas = [];
+  for (const cuenta of cuentas) {
+    const pend = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo && !fijoO(x)).sort((a, b) => a.n - b.n);
+    if (!pend.length) continue;
+    for (const x of pend) items.splice(items.indexOf(x), 1);
+    encolar(items, pend, { dia: sumar(dia, 1), cuenta, tipo }, movidas);
+  }
+  if (!movidas.length) return { ok: false, movidas };
+  await guardarCopia(env, copia); await guardarTodo(env, items);
+  return { ok: true, movidas };
+}
+const CLAVE_COPIA = "contenido:deshacer";
+async function guardarCopia(env, items) {
+  const v = JSON.stringify({ items, ts: Date.now() });
+  if (env.KV) await env.KV.put(CLAVE_COPIA, v, { expirationTtl: 3 * 86400 });
+  else await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(CLAVE_COPIA, v).run();
+}
+async function leerCopia(env) { try { const v = env.KV ? await env.KV.get(CLAVE_COPIA) : (await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(CLAVE_COPIA).first())?.v; return JSON.parse(v || "null"); } catch { return null; } }
+async function borrarCopia(env) { try { if (env.KV) await (env.KV.delete ? env.KV.delete(CLAVE_COPIA) : env.KV.put(CLAVE_COPIA, "null")); else await env.DB.prepare("DELETE FROM kv WHERE k=?").bind(CLAVE_COPIA).run(); } catch {} }
+export async function deshacer(env) {
+  const c = await leerCopia(env); if (!c?.items) return { ok: false, error: "No hay ninguna replanificación para deshacer." };
+  await guardarTodo(env, c.items); await borrarCopia(env);
+  return { ok: true, ts: c.ts };
+}
+export async function hayDeshacer(env) { const c = await leerCopia(env); return c?.items ? c.ts : null; }
+// Texto de lo que quedó (para el chat)
+export function textoReplan(r) {
+  const L = [];
+  for (const [c, l] of Object.entries(r.hoy || {})) L.push(`Cuenta ${NOM_CUENTA[c]}, ${nombreDia(r.dia)}:\n` + l.map((x) => "· " + linea(x)).join("\n"));
+  if (r.movidas?.length) L.push("Pasan a otro día:\n" + r.movidas.map((m) => `· ${m.tema} → ${nombreDia(m.a)}`).join("\n"));
+  return L.join("\n\n");
+}
 // ---------- API ----------
 export async function apiContenido(env, req, url, body, quien) {
   const hoy = diaAR();
   if (req.method !== "POST") {
     const desde = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("desde") || "") ? url.searchParams.get("desde") : lunesDe(hoy);
     const hasta = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("hasta") || "") ? url.searchParams.get("hasta") : sumar(desde, 6);
-    return { hoy, desde, hasta, items: await planEntre(env, desde, hasta), videos: await videosParaSubir(env) };
+    return { hoy, desde, hasta, items: await planEntre(env, desde, hasta), videos: await videosParaSubir(env), deshacer: await hayDeshacer(env) };
   }
   const b = body || {}, a = txt(b.accion, 20);
   if (a === "guardar") { const r = await aplicarCambios(env, Array.isArray(b.items) ? b.items : [b], quien); return { ok: !r.errores.length, ...r }; }
@@ -168,5 +274,8 @@ export async function apiContenido(env, req, url, body, quien) {
     const l = lunesDe(/^\d{4}-\d{2}-\d{2}$/.test(b.semana || "") ? b.semana : hoy), items = await planEntre(env, l, sumar(l, 6));
     const r = await aplicarCambios(env, items.filter((x) => x.propuesta).map((x) => ({ id: x.id, propuesta: false })), quien); return { ok: true, ...r };
   }
-  return { ok: false, error: `accion desconocida "${a}" (guardar, estado, borrar o confirmar)` };
+  if (a === "fijo") { const r = await aplicarCambios(env, [{ id: b.id, fijo: !!b.fijo }], quien); return { ok: !r.errores.length, ...r }; }
+  if (a === "deshacer") return await deshacer(env);
+  if (a === "arrastrar") return await arrastrar(env, { dia: /^\d{4}-\d{2}-\d{2}$/.test(b.dia || "") ? b.dia : hoy, cuentas: CUENTAS.includes(b.cuenta) ? [b.cuenta] : CUENTAS });
+  return { ok: false, error: `accion desconocida "${a}" (guardar, estado, borrar, confirmar, fijo, deshacer o arrastrar)` };
 }

@@ -978,6 +978,44 @@ export async function preguntarMesa(env, iaJSON, pregunta, agente = "mesa") {
   const q = corto(pregunta, 1000); if (!q) return { error: "falta la pregunta" };
   const A = QUIEN[agente] ? agente : "mesa", Q = QUIEN[A];
   const C = await import("./contenido.js");
+  const anotar = (resp) => env.DB.batch([env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now(), "u", q, A), env.DB.prepare("INSERT INTO mesa_chat (ts, rol, texto, agente) VALUES (?,?,?,?)").bind(Date.now() + 1, "a", resp, A)]).catch(() => {});
+  // "Deshacé" y "pasá lo que no subí a mañana": sin IA
+  if (C.pideDeshacer(q)) {
+    const r = await C.deshacer(env).catch((e) => ({ ok: false, error: String(e?.message || e) }));
+    const respuesta = r.ok ? "Listo, dejé el plan como estaba antes del último cambio." : r.error;
+    await anotar(respuesta); return { respuesta, agente: A, plan: !!r.ok, entendi: "", consultas: ["plan de contenido"], seguir: [] };
+  }
+  if (C.pideArrastrar(q)) {
+    const al = C.alcanceOrden(q), r = await C.arrastrar(env, { dia: C.diaAR(), cuentas: /\b(moda|principal)\b/i.test(q) ? al.cuentas : C.CUENTAS, tipo: al.tipo });
+    const respuesta = r.ok ? `Listo, pasé ${r.movidas.filter((m) => m.de === C.diaAR()).length} a mañana (al principio del día; lo que no entraba se corrió un día más):\n${r.movidas.map((m) => `· ${m.tema} → ${C.nombreDia(m.a)}`).join("\n")}\n\nQuedan como propuesta. Si no te gusta, decime "deshacé".` : "No hay nada pendiente de hoy para pasar a mañana (lo tildado como subido o marcado 📌 fijo no se mueve).";
+    await anotar(respuesta); return { respuesta, agente: A, plan: !!r.ok, entendi: "", consultas: ["plan de contenido"], seguir: [] };
+  }
+  // Orientación nueva ("orientemos todas las historias a zapatillas y remeras vintage"): se rearma el día y lo que no entra pasa a mañana
+  if (C.pideReplanificar(q)) {
+    const al = C.alcanceOrden(q), hoy = C.diaAR(), ayer = new Date(Date.parse(al.dia + "T12:00:00Z") - 86400e3).toISOString().slice(0, 10), manana = new Date(Date.parse(al.dia + "T12:00:00Z") + 86400e3).toISOString().slice(0, 10);
+    const todo = await C.planEntre(env, ayer, manana);
+    const ver = (d) => al.cuentas.map((c) => `Cuenta ${c} (${C.nombreDia(d)}):\n` + (todo.filter((x) => x.dia === d && x.cuenta === c && x.tipo === al.tipo).sort((a, b) => a.n - b.n).map((x) => `  [${x.id}] ${x.n}. ${x.tema}${x.detalle ? " — " + x.detalle : ""}${x.palabra ? " · palabra " + x.palabra : ""}${x.estado === "hecho" ? " (YA SUBIDA, no se toca)" : x.fijo ? " (FIJA, no se toca)" : ""}`).join("\n") || "  (nada cargado)")).join("\n");
+    const charlaCorta = ((await estadoMesa(env).catch(() => null))?.chat || []).slice(-6).map((m) => `${m.rol === "u" ? "MANUEL" : "AGENTE"}: ${corto(m.texto, 300)}`).join("\n");
+    const p = await iaJSON(env, `REPLANIFICAR EL DÍA de ${NEGOCIO}. Sos el agente de REDES. Manuel cambia la orientación y hay que rearmar las ${al.tipo === "historia" ? "historias" : al.tipo + "s"} del ${C.nombreDia(al.dia)}.
+ORDEN DE MANUEL: ${q}
+LO QUE HAY CARGADO (id entre corchetes):
+${ver(al.dia)}
+DE AYER (lo que no tiene "YA SUBIDA" quedó sin subir; podés reusarlo con su id):
+${ver(ayer)}
+DE MAÑANA (para no repetir; podés traer uno a hoy con su id):
+${ver(manana)}
+${charlaCorta ? "CHARLA RECIENTE (puede explicar a qué se refiere):\n" + charlaCorta + "\n" : ""}Armá la lista COMPLETA y en orden de lo que se sube ese día en cada cuenta, siguiendo la orientación. Para dejar uno que ya estaba, poné solo {"id":"..."}; para uno nuevo {"tema":"qué se muestra, concreto","detalle":"cómo (foto, encuesta, caja de preguntas, reel)","palabra":"PALABRA que escribe la gente, solo en la última"}. Lo que no pongas pasa solo a mañana, no se pierde: no lo agregues por compromiso. Las que dicen YA SUBIDA o FIJA no las pongas (quedan igual).
+Estructura que funciona: 4 a 6 historias. Arranca con algo fácil de tocar (encuesta o pregunta), sigue con el producto en real (fotos o video propio), una prueba (precio, cálculo o detrás de escena) y cierra con la palabra clave para escribir por privado.
+Reglas que no se rompen: nada de marcas ni réplicas (si Manuel nombra una marca, usá el producto genérico: "chombas", "remeras vintage", "zapatillas" y avisalo en "porque"); nada de famosos; no inventes precios ni plazos (si hace falta un número poné {precio} para que lo complete Manuel); nada de promesas de ganancia.
+Cuentas a rearmar: ${al.cuentas.join(", ")}.
+Respondé SOLO JSON: {"cuentas":{${al.cuentas.map((c) => `"${c}":[...]`).join(",")}},"porque":"2 a 3 líneas: qué cambiaste y por qué","falta":"qué tiene que mandar o completar Manuel (fotos, precio), vacío si nada"}`, { prioridad: true }).catch(() => null);
+    const r = p?.cuentas ? await C.replanificar(env, p.cuentas, { dia: al.dia, tipo: al.tipo }).catch((e) => ({ ok: false, errores: [String(e?.message || e)] })) : null;
+    const respuesta = !p ? "No pude replanificar ahora (la IA no tiene cupo). Probá en un rato; el plan quedó como estaba."
+      : !r?.ok ? `No cambié nada: ${(r?.errores || ["no llegó la lista"]).join("; ")}. Probá decirlo de nuevo.`
+      : `${p.porque ? corto(p.porque, 600) + "\n\n" : ""}${C.textoReplan(r)}${p.falta ? "\n\nTe falta: " + corto(p.falta, 300) : ""}\n\nQueda como propuesta en "Lo que hay que publicar". "dale" o el botón Confirmar lo deja fijo; "deshacé" o el botón Deshacer lo vuelve como estaba.`;
+    await anotar(respuesta);
+    return { respuesta, agente: A, plan: !!r?.ok, entendi: "", consultas: ["plan de contenido"], seguir: r?.ok ? ["dale", "deshacé"] : [] };
+  }
   // "¿Qué historias subo hoy?": se contesta exacto desde el plan de contenido, sin IA
   const directa = (await C.confirmarSiAprueba(env, q).catch(() => null)) || (await C.respuestaDirecta(env, q).catch(() => null));
   if (directa) {

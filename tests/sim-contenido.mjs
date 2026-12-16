@@ -50,3 +50,40 @@ chk("dale confirma", cf && /confirmé la propuesta: 1/.test(cf.respuesta) && (aw
 chk("sin propuesta, dale no hace nada", (await confirmarSiAprueba(env, "dale", HOY)) === null);
 chk("detecta pedido de cambio", pideCambioPlan("sacale los horarios a las historias de la semana que viene") && pideCambioPlan("qué historias me proponés subir esta semana cada día?") && !pideCambioPlan("qué historias subo hoy") && !pideCambioPlan("por qué bajaron las ventas"));
 console.log(`sim-contenido (2): ${ok} ok, ${mal} fallas`);
+// REPLANIFICAR: "orientemos las historias de hoy a zapatillas y remeras vintage"
+{
+  const C = await import("../cotizador/src/contenido.js");
+  const kv2 = new Map(), e2 = { KV: { get: async (k) => kv2.get(k) ?? null, put: async (k, v) => void kv2.set(k, v), delete: async (k) => void kv2.delete(k) }, DB: { prepare: () => { throw new Error("D1 sin cupo"); } } };
+  const H = "2026-12-16", M = "2026-12-17";
+  const dia = (d, temas, cuenta = "principal") => temas.map((t, i) => ({ dia: d, cuenta, tipo: "historia", n: i + 1, tema: t }));
+  await C.aplicarCambios(e2, [...dia(H, ["Toque fácil", "Ropa y zapatillas", "Cupo mallas", "Prueba real", "Escribí CUPO"]), ...dia(M, ["M1", "M2", "M3", "M4", "M5"]), ...dia(H, ["Moda 1", "Moda 2"], "moda")]);
+  await C.aplicarCambios(e2, [{ id: `${H}|principal|historia|1`, estado: "hecho" }, { id: `${H}|principal|historia|4`, fijo: true }]);
+  chk("detecta orientación", C.pideReplanificar("orientemos todas las historias a zapatillas del video que vamos a subir hoy y remeras vintage") && C.pideReplanificar("hoy foco en remeras vintage, reordená las historias") && !C.pideReplanificar("qué historias subo hoy") && !C.pideReplanificar("por qué bajaron las ventas"));
+  chk("alcance: principal, historia, hoy", JSON.stringify(C.alcanceOrden("orientemos las historias de hoy a zapatillas", H)) === JSON.stringify({ cuentas: ["principal"], tipo: "historia", dia: H }) && C.alcanceOrden("en moda orientemos a lino", H).cuentas[0] === "moda");
+  // Lo que devolvería la IA: deja "Escribí CUPO" (id 5), suma 3 nuevas; "Ropa y zapatillas" y "Cupo mallas" quedan afuera
+  const r = await C.replanificar(e2, { principal: [{ tema: "Encuesta: ¿cuánto pensás que sale?" }, { tema: "Remeras vintage en real", detalle: "fotos de Buko" }, { tema: "Zapatillas del video", detalle: "reel" }, { id: `${H}|principal|historia|5` }, { id: `${H}|principal|historia|1` }] }, { dia: H });
+  const it = await C.planEntre(e2, H, "2026-12-20"), hoyP = it.filter((x) => x.dia === H && x.cuenta === "principal").sort((a, b) => a.n - b.n);
+  chk("replan ok", r.ok && hoyP.length === 6);
+  chk("respeta subida y fija en su número", hoyP.find((x) => x.n === 1).tema === "Toque fácil" && hoyP.find((x) => x.n === 4).tema === "Prueba real" && hoyP.find((x) => x.n === 4).fijo);
+  chk("nuevas en los huecos", hoyP.filter((x) => x.propuesta).map((x) => x.n).join() === "2,3,5,6" && hoyP.find((x) => x.n === 2).tema.startsWith("Encuesta") && hoyP.find((x) => x.n === 6).tema === "Escribí CUPO");
+  const man = it.filter((x) => x.dia === M && x.cuenta === "principal").sort((a, b) => a.n - b.n);
+  chk("desplazadas van al principio de mañana", man.length === 5 && man[0].tema === "Ropa y zapatillas" && man[1].tema === "Cupo mallas" && /movida desde/.test(man[0].nota) && man[2].tema === "M1");
+  const pasado = it.filter((x) => x.dia === "2026-12-18" && x.cuenta === "principal").map((x) => x.tema);
+  chk("lo que no entra mañana se corre un día más", pasado.join() === "M4,M5");
+  chk("moda no se toca", it.filter((x) => x.cuenta === "moda").length === 2 && it.filter((x) => x.cuenta === "moda").every((x) => !x.propuesta));
+  chk("texto para el chat", /Pasan a otro día/.test(C.textoReplan(r)) && /Ropa y zapatillas → jueves 17\/12/.test(C.textoReplan(r)));
+  chk("hay para deshacer", !!(await C.hayDeshacer(e2)) && C.pideDeshacer("deshacé") && C.pideDeshacer("volvé atrás") && !C.pideDeshacer("deshacé la historia 2 y poné otra"));
+  const d = await C.deshacer(e2), vuelta = await C.planEntre(e2, H, "2026-12-20");
+  chk("deshacer deja todo como estaba", d.ok && vuelta.length === 12 && vuelta.find((x) => x.id === `${H}|principal|historia|2`).tema === "Ropa y zapatillas" && !(await C.hayDeshacer(e2)));
+  // "pasá lo que no subí a mañana"
+  chk("detecta arrastrar", C.pideArrastrar("pasá lo que no subí a mañana") && C.pideArrastrar("las que quedaron pendientes pasalas a mañana") && !C.pideArrastrar("qué historias subo mañana"));
+  const a = await C.arrastrar(e2, { dia: H, cuentas: ["principal"] }), tras = await C.planEntre(e2, H, "2026-12-20");
+  chk("arrastrar mueve solo lo pendiente no fijo", a.ok && a.movidas.filter((m) => m.de === H).length === 3 && tras.filter((x) => x.dia === H && x.cuenta === "principal").map((x) => x.tema).sort().join() === "Prueba real,Toque fácil");
+  const req = { method: "GET" }, g = await C.apiContenido(e2, req, new URL("https://x/p?desde=" + H + "&hasta=2026-12-22"), {}, "m");
+  chk("la API avisa que se puede deshacer", !!g.deshacer);
+  const f = await C.apiContenido(e2, { method: "POST" }, new URL("https://x/p"), { accion: "fijo", id: `${M}|principal|historia|1`, fijo: true }, "m");
+  chk("botón fijar", f.ok && (await C.planEntre(e2, M, M)).find((x) => x.n === 1).fijo);
+  const mesa2 = fs.readFileSync("src/mesa.js", "utf8");
+  chk("mesa usa la replanificación antes que lo directo", mesa2.indexOf("C.pideReplanificar(q)") > 0 && mesa2.indexOf("C.pideReplanificar(q)") < mesa2.indexOf("C.respuestaDirecta(env, q)") && mesa2.includes("C.replanificar(env, p.cuentas"));
+  console.log(`sim-contenido (replan): ${ok} ok, ${mal} fallas`);
+}
