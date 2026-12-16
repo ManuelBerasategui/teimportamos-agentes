@@ -149,14 +149,14 @@ button.cel{border-style:dashed;border-color:var(--mu);background:none;cursor:poi
  <div id="lLista"></div>
 </section>
 <section id="v-sem" hidden>
- <div class="card"><div class="top"><b>Informe del domingo</b><select id="semSel" style="width:auto;margin-left:auto"></select><button class="b" id="semArmar">Armar informe</button></div><div class="mu" id="semEst">Cargando…</div><div class="mu" style="margin-top:6px">Se arma solo los domingos a las 7 de la mañana. No avisa: entrá acá.</div></div>
+ <div class="card"><div class="top"><b>Informe del domingo</b><select id="semSel" style="width:auto;margin-left:auto"></select><button class="b" id="semArmar">Armar informe</button><button class="b p" id="semPub" hidden>Analizar y mandar</button></div><div class="mu" id="semEst">Cargando…</div><div class="mu" style="margin-top:6px">Los domingos desde las 7 la IA lo analiza, elige metas, cupos y productos para los grupos, y lo manda por el bot. Acá se puede corregir.</div></div>
  <div id="semCuerpo" hidden>
   <div id="semAvisos"></div>
-  <h2>Cómo fue la semana y metas</h2><p class="mu">La meta propuesta es una cuenta: un paso más si se llegó, la misma si no. La que vale es la que escribís vos.</p><div id="semNum"></div>
+  <h2>Cómo fue la semana y metas</h2><p class="mu">La meta propuesta es una cuenta: un paso más si se llegó, la misma si no. La IA puede ajustarla. También se cambian desde el bot.</p><div id="semNum"></div>
   <h2>Videos contra lo normal</h2><p class="mu">"x2" es el doble de la mediana de 60 días de esa red. Los que tienen menos de 2 días todavía están sumando.</p><div class="tri" id="semVid"></div>
-  <h2>Lo que pide la gente</h2><p class="mu">Por producto: personas que lo pidieron por WhatsApp, que lo buscaron en la web, que vieron su página y que tocaron WhatsApp desde ahí. Marcá cuáles sacar como cupo y cuáles mandar por los grupos: los de grupos los usa el que propone los mensajes del día.</p><div class="card" id="semPed"></div>
-  <h2>Mensajes a los grupos</h2><p class="mu">Las pruebas las elige y las mide el sistema. Al informe y a los mensajes del día solo llega lo que verificaste vos.</p><div id="semMsj"><div class="mu">Cargando…</div></div>
-  <h2>Tu análisis</h2>
+  <h2>Lo que pide la gente</h2><p class="mu">Por producto: personas que lo pidieron por WhatsApp, que lo buscaron en la web, que vieron su página y que tocaron WhatsApp desde ahí. La IA marca cuáles sacar como cupo y cuáles mandar por los grupos: los de grupos los usa el que propone los mensajes del día. Con Corregir se cambian.</p><div class="card" id="semPed"></div>
+  <h2>Mensajes a los grupos</h2><p class="mu">El sistema elige qué probar, lo mide y concluye solo. Lo que concluye lo usa el que propone los mensajes del día.</p><div id="semMsj"><div class="mu">Cargando…</div></div>
+  <h2>Análisis</h2>
   <div class="card" id="semAna">
    <div class="nota" id="semAcord" hidden></div>
    <label>Qué funcionó y por qué</label><textarea id="semSi" rows="3" placeholder="Qué dato lo muestra y qué creés que lo explica"></textarea>
@@ -173,8 +173,7 @@ button.cel{border-style:dashed;border-color:var(--mu);background:none;cursor:poi
  <div id="msjCuerpo" hidden>
   <div id="msjAvisos"></div><div class="eq" id="msjRes"></div>
   <h2>Los mensajes que más consultas trajeron</h2><p class="mu">"Seguro" es alguien que citó el mensaje o mandó la palabra que pedía (por eso conviene que cada mensaje pida una: "mandame MALLA"). "Probable" es alguien que escribió por privado en las 24 h siguientes, pidió el producto del mensaje y no estaba contestando algo que le escribimos nosotros.</p><div id="msjTop"></div><button class="b" id="msjMas" hidden>Ver más</button>
-  <div id="msjAuto"></div>
-  <h2>Prueba en curso</h2><div class="card" id="msjPru"></div>
+  <h2>Prueba en curso</h2><p class="mu">La elige, la mide y la cierra el sistema. Si empezás una a mano, reemplaza a la suya.</p><div class="card" id="msjPru"></div>
   <h2>Qué tienen los que traen consultas</h2><p class="mu">Personas que escribieron por privado, en promedio por mensaje: los que tienen eso contra los que no. Son pistas, no pruebas: para confirmar una, tocá Probar.</p><div id="msjCmp"></div>
   <h2>Lo que ya probamos</h2><p class="mu">Lo que sirve y lo que no lo usa el que propone los mensajes del día.</p><div id="msjHist"></div>
   <h2>Grupos que cuentan</h2><p class="mu">Destildá los que no son de clientes, por ejemplo el del equipo.</p><div class="card" id="msjGru"></div>
@@ -870,9 +869,10 @@ function pintarSem(d) {
   var l = d.semanas.slice(); if (!l.some(function (x) { return x.semana === d.cerrada; })) l.unshift({ semana: d.cerrada, estado: "sin armar" });
   $("#semSel").innerHTML = l.map(function (x) { return '<option value="' + x.semana + '"' + (x.semana === d.semana ? " selected" : "") + ">" + semRango(x.semana) + " · " + x.estado + "</option>"; }).join("");
   var f = d.informe, ok = !!f && f.estado === "aprobado";
+  $("#semPub").hidden = !f; $("#semPub").textContent = ok ? "Mandar de nuevo" : "Analizar y mandar";
   $("#semCuerpo").hidden = !f; $("#semArmar").hidden = ok; $("#semArmar").textContent = f ? "Volver a medir" : "Armar informe"; $("#semArmar").className = f ? "b" : "b p";
   if (!f) { $("#semEst").textContent = "Todavía no se armó el informe de esta semana. Se arma solo los domingos a las 7, o ahora con el botón."; return; }
-  $("#semEst").textContent = ok ? "Aprobado por " + (f.quien || "el equipo") + " el " + fechaHoraM(f.aprobado_ts) + " · los agentes ya lo tienen en cuenta." : "Borrador medido el " + fechaHoraM(f.medido_ts) + " · falta tu análisis: las metas no valen hasta que lo apruebes.";
+  $("#semEst").textContent = ok ? "Aprobado por " + (f.quien || "el equipo") + " el " + fechaHoraM(f.aprobado_ts) + " · los agentes ya lo tienen en cuenta." : "Borrador medido el " + fechaHoraM(f.medido_ts) + " · falta el análisis: sale solo el domingo, o ahora con Analizar y mandar.";
   $("#semAvisos").innerHTML = f.avisos.map(function (a) { return '<div class="nota">' + esc(a) + "</div>"; }).join("") + (f.fotoAntes ? "" : '<div class="nota">La semana anterior no tiene informe: se midió ahora, con videos que tuvieron 7 días más para sumar. La comparación de alcance y vistas es orientativa.</div>');
   var g = "", filas = [], html = "";
   var cerrar = function () { if (filas.length) html += "<h3>" + g + "</h3>" + tablaM(["", "Esta semana", "Anterior", "Meta que había", "Meta nueva"], filas); filas = []; };
@@ -901,6 +901,8 @@ function semMandar(accion, listo) { var b = semDatos(); b.accion = accion; retur
 $("#semSel").onchange = function () { if (SEM_SUCIO && !confirm("Hay cambios sin guardar. Cambiar de semana igual?")) { this.value = SEM_S; return; } cargarSem(this.value); };
 $("#semArmar").onclick = function () { var b = this, sigue = function () { b.disabled = true; b.textContent = "Midiendo…"; api("semana", { accion: "armar", semana: SEM_S }).then(function (r) { b.disabled = false; if (r.ok) pintarSem(r); else { b.textContent = "Armar informe"; alert(r.error || "No pude armarlo"); } }).catch(function () { b.disabled = false; b.textContent = "Armar informe"; toast("No pude armarlo. Probá de nuevo."); }); };
   if (SEM && SEM.informe) semMandar("guardar").then(function (r) { if (r.ok) sigue(); }); else sigue(); };
+// Lo analiza la IA (si falta) y lo manda por el bot; si ya salió, lo manda de nuevo
+$("#semPub").onclick = function () { var b = this, t = b.textContent; if (!confirm("¿Mandar el informe al equipo por el bot?")) return; b.disabled = true; b.textContent = "Analizando y mandando…"; (SEM_SUCIO && SEM.informe.estado !== "aprobado" ? semMandar("guardar") : Promise.resolve({ ok: true })).then(function (g) { return g.ok ? api("semana", { accion: "publicar", semana: SEM_S }) : { error: "No pude guardar lo escrito" }; }).then(function (r) { b.disabled = false; b.textContent = t; if (r.ok) { pintarSem(r); if (r.aviso) alert(r.aviso); else toast("Informe mandado"); } else alert(r.error || "No pude mandarlo"); }).catch(function () { b.disabled = false; b.textContent = t; toast("No pude mandarlo. Probá de nuevo."); }); };
 $("#semGuardar").onclick = function () { semMandar("guardar", "Borrador guardado"); };
 $("#semAprobar").onclick = function () { semMandar("aprobar", "Informe aprobado"); };
 $("#semReabrir").onclick = function () { api("semana", { accion: "reabrir", semana: SEM_S }).then(function (r) { if (r.ok) pintarSem(r); }); };
@@ -915,7 +917,6 @@ function semTexto() { var f = SEM.informe, a = f.analisis, L = ["*Informe semana
   if (a.cupos && a.cupos.length) L.push("", "*Cupos para sacar:* " + a.cupos.join(", "));
   if (a.grupos && a.grupos.length) L.push("", "*Para mandar por los grupos:* " + a.grupos.join(", "));
   L.push("", "*Qué se hace*"); a.acciones.forEach(function (x) { L.push("• " + x.que + (x.quien ? " (" + x.quien + ")" : "")); });
-  // Pruebas de mensajes: solo lo verificado y la que está en curso
   if (SEM_MSJ && SEM_MSJ.cerradas) { var hace = Date.now() - 8 * 864e5, nom = { sirve: "SIRVE", no_sirve: "NO SIRVE", no_alcanza: "NO ALCANZÓ" }, ver = SEM_MSJ.cerradas.filter(function (c) { return c.ts >= hace; });
     if (ver.length || SEM_MSJ.prueba) { L.push("", "*Mensajes a los grupos*"); ver.forEach(function (c) { L.push("• " + nom[c.estado] + ": " + (c.datos && c.datos.con ? "con " + msjNum(c.datos.con.promedio) + " personas por mensaje, sin " + msjNum(c.datos.sin.promedio) + ". " : "") + c.conclusion); }); if (SEM_MSJ.prueba) L.push("• En prueba: " + SEM_MSJ.prueba.rasgoQue); } }
   return L.join("\n"); }
@@ -930,18 +931,6 @@ function msjLados(c) { var l = function (t, x) { return '<div><b>' + t + "</b><b
   return '<div class="tri">' + l("Con", c.con) + l("Sin", c.sin) + "</div>"; }
 function msjNota(c) { return (c.pocos ? "Pocos casos: puede ser casualidad. " : "") + (c.alcance ? "Ojo: los que " + (c.alcance === "con" ? "lo tienen" : "no lo tienen") + " fueron a más grupos. " : "") + ((c.mezcla || []).length ? "Ojo: también cambió " + c.mezcla.map(function (x) { return "“" + x.que + "” (" + x.con + "% con, " + x.sin + "% sin)"; }).join(", ") + ": la diferencia puede venir de ahí." : ""); }
 function msjSeg(c) { return c.con && c.con.seguros != null && c.con.n ? '<div class="mu">Seguros (citó o mandó la palabra): ' + c.con.seguros + "% de las consultas con, " + (c.sin.seguros == null ? "-" : c.sin.seguros) + "% sin. Cuanto más alto, más confiable.</div>" : ""; }
-// Lo que propone y cierra el sistema y verifica una persona. Se usa en Mensajes y en el informe del domingo
-var NOM_P = { sirve: "Sirve: trae más consultas", no_sirve: "No sirve", no_alcanza: "No alcanza para saber" };
-function msjAutoHtml(d) { var h = "";
-  if (d.revisar) { var r = d.revisar, x = r.datos || {};
-    h += '<div class="card" data-prid="' + r.id + '"><span class="tag">Terminó: falta que la verifiques</span> <b>' + esc(r.rasgoQue) + '</b><div class="mu">Medida desde el ' + fechaHoraM(r.desde) + " hasta el " + fechaHoraM(r.ts) + "</div>" + (x.con ? msjLados(x) + msjSeg(x) + (msjNota(x) ? '<div class="nota">' + msjNota(x) + "</div>" : "") : "") +
-      '<label>Resultado (el sistema propone: ' + esc(NOM_P[x.propuesto] || "-") + ')</label><select data-prres>' + Object.keys(NOM_P).map(function (k) { return '<option value="' + k + '"' + (k === x.propuesto ? " selected" : "") + ">" + NOM_P[k] + "</option>"; }).join("") + '</select><label>Conclusión (corregila si hace falta)</label><textarea data-prcon rows="3">' + esc(r.conclusion) + '</textarea><div class="acc"><button class="b p" data-pr="confirmar">Confirmar</button></div></div>'; }
-  if (d.propuesta) { var p = d.propuesta, y = p.datos || {};
-    h += '<div class="card" data-prid="' + p.id + '"><span class="tag">El sistema propone probar</span> <b>' + esc(p.rasgoQue) + "</b><div>" + esc(p.que) + "</div>" + (y.con ? msjLados(y) + msjSeg(y) + (msjNota(y) ? '<div class="nota">' + msjNota(y) + "</div>" : "") : "") + '<div class="mu">Se mide con los mensajes que se manden desde que la arranques. Se cierra sola cuando haya ' + d.minimo + " de cada lado, o a los " + d.maxDias + ' días.</div><div class="acc"><button class="b p" data-pr="arrancar">Arrancar</button><button class="b" data-pr="otra">Proponé otra</button></div></div>'; }
-  return h; }
-function msjAutoClick(e, listo) { var b = e.target.closest("[data-pr]"); if (!b) return; var c = b.closest("[data-prid]"), a = b.dataset.pr, q = { accion: a, id: +c.dataset.prid };
-  if (a === "confirmar") { q.resultado = c.querySelector("[data-prres]").value; q.conclusion = c.querySelector("[data-prcon]").value; }
-  b.disabled = true; api("mensajes?d=" + MSJ_D, q).then(function (r) { b.disabled = false; if (!r.ok) return alert(r.error || "No pude guardar"); toast(a === "arrancar" ? "Prueba en curso" : a === "otra" ? "Te propone otra" : "Verificada: ya la usan los mensajes del día"); listo(r); }).catch(function () { b.disabled = false; toast("No pude guardar. Probá de nuevo."); }); }
 function pintarMsj(d) {
   if (!d.mensajes) { $("#msjEst").textContent = d.error || "No pude leer los mensajes."; return; }
   MSJ = d; $("#msjEst").hidden = true; $("#msjCuerpo").hidden = false;
@@ -949,7 +938,6 @@ function pintarMsj(d) {
   $("#msjAvisos").innerHTML = (d.cortado ? '<div class="nota">Hay demasiados mensajes para este período: los últimos días pueden faltar. Mirá 30 días.</div>' : "") + (d.sinTexto ? '<div class="nota">' + d.sinTexto + " envíos de fotos sueltas, sin texto cerca, no entran en el ranking.</div>" : "");
   $("#msjRes").innerHTML = tarjeta("Mensajes distintos", r.mensajes, "en " + d.dias + " días") + tarjeta("Trajeron alguna consulta", r.conConsulta, r.mensajes ? Math.round(r.conConsulta / r.mensajes * 100) + "% de los mensajes" : "") + tarjeta("Personas que escribieron", r.personas, msjNum(r.promedio) + " por mensaje en promedio");
   var p = d.prueba;
-  $("#msjAuto").innerHTML = msjAutoHtml(d);
   $("#msjPru").innerHTML = p ? "<b>" + esc(p.que) + '</b><div class="mu">' + esc(p.rasgoQue) + " · desde el " + fechaHoraM(p.desde) + (p.quien ? " · " + esc(p.quien) : "") + " · se cierra sola cuando haya " + d.minimo + " de cada lado</div>" + msjLados(p) + msjSeg(p) + (msjNota(p) ? '<div class="nota">' + msjNota(p) + "</div>" : "") +
       '<label>Resultado</label><select id="msjResu"><option value="">Elegí…</option><option value="sirve">Sirve: trae más consultas</option><option value="no_sirve">No sirve</option><option value="no_alcanza">No alcanza para saber</option></select><label>Tu conclusión</label><textarea id="msjCon" rows="3" placeholder="Qué dato lo muestra y qué hacemos de ahora en más"></textarea><div class="acc"><button class="b p" data-m="cerrar">Cerrar prueba</button><button class="b" data-m="cancelar">Cancelarla</button></div>'
     : '<div class="mu">Probá una sola cosa por vez: unos mensajes la tienen y otros no. Hacen falta ' + d.minimo + ' de cada lado para concluir.</div><label>Qué probás y qué esperás que pase</label><input id="msjQue" placeholder="Ej: con el precio en la primera línea van a escribir más"><label>Qué cambia en el mensaje</label><select id="msjRas"><option value="">Elegí…</option>' + Object.keys(d.rasgos).map(function (k) { return '<option value="' + k + '">' + esc(d.rasgos[k]) + "</option>"; }).join("") + '<option value="palabra">Dice una palabra o frase…</option></select><input id="msjPal" placeholder="Palabra o frase" aria-label="Palabra o frase" style="margin-top:8px" hidden><div class="acc"><button class="b p" data-m="probar">Empezar prueba</button></div>';
@@ -965,14 +953,12 @@ function pintarMsjTop() { var l = MSJ.mensajes;
       (m.quienes.length ? "<details><summary>Quiénes escribieron</summary>" + m.quienes.map(function (q) { return '<div class="nota">' + quien(q, "wa") + " · " + (q.como === "palabra" ? "mandó la palabra" : q.exacta ? "citó" : "probable") + ": “" + esc(q.texto) + "”</div>"; }).join("") + "</details>" : "") + "</div>"; }).join("") : '<div class="vacio">No hay mensajes nuestros en grupos en este período.</div>';
   $("#msjMas").hidden = l.length <= MSJ_N; }
 $("#msjMas").onclick = function () { MSJ_N += 20; pintarMsjTop(); };
-$("#msjAuto").addEventListener("click", function (e) { msjAutoClick(e, pintarMsj); });
-// En el informe del domingo: lo pendiente de verificar, la prueba en curso y lo verificado en la última semana
+// En el informe del domingo: la prueba en curso y lo concluido en la última semana
 var SEM_MSJ = null;
 function semMsj() { api("mensajes?d=30").then(function (d) { SEM_MSJ = d; if (!d.mensajes) { $("#semMsj").innerHTML = '<div class="mu">No pude leer las pruebas.</div>'; return; }
   var hace = Date.now() - 8 * 864e5, nom = { sirve: "Sirve", no_sirve: "No sirve", no_alcanza: "No alcanzó" }, ver = d.cerradas.filter(function (c) { return c.ts >= hace; });
-  $("#semMsj").innerHTML = msjAutoHtml(d) + (d.prueba ? '<div class="card"><span class="tag">En curso</span> <b>' + esc(d.prueba.rasgoQue) + '</b><div class="mu">Desde el ' + fechaHoraM(d.prueba.desde) + " · " + d.prueba.con.n + " mensajes con y " + d.prueba.sin.n + " sin; se cierra con " + d.minimo + " de cada lado</div></div>" : "") +
+  $("#semMsj").innerHTML = (d.prueba ? '<div class="card"><span class="tag">En curso</span> <b>' + esc(d.prueba.rasgoQue) + '</b><div class="mu">Desde el ' + fechaHoraM(d.prueba.desde) + " · " + d.prueba.con.n + " mensajes con y " + d.prueba.sin.n + " sin; se cierra con " + d.minimo + " de cada lado</div></div>" : "") +
     ver.map(function (c) { return '<div class="card"><span class="tag">' + nom[c.estado] + "</span> <b>" + esc(c.que) + "</b><div>" + esc(c.conclusion) + "</div></div>"; }).join("") || '<div class="mu">Esta semana no hay pruebas para mirar.</div>'; }).catch(function () { $("#semMsj").innerHTML = '<div class="mu">No pude leer las pruebas.</div>'; }); }
-$("#semMsj").addEventListener("click", function (e) { msjAutoClick(e, function () { semMsj(); }); });
 $("#msjPer").onclick = function (e) { var b = e.target.closest("[data-d]"); if (!b) return; MSJ_D = +b.dataset.d; MSJ_N = 5; [].forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); cargarMsj(); };
 $("#msjTop").addEventListener("click", function (e) { var t = e.target.closest(".tx"); if (t) t.classList.toggle("ab"); });
 $("#msjPru").addEventListener("change", function (e) { if (e.target.id === "msjRas") $("#msjPal").hidden = e.target.value !== "palabra"; });

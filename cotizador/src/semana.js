@@ -1,9 +1,8 @@
 // ============================================================================
 // INFORME DEL DOMINGO (pestaña Semana del panel)
-// El código mide la semana cerrada (domingo a sábado), la compara con la anterior y PROPONE metas. No saca conclusiones
-// ni recomienda qué publicar: eso lo escribe una persona, que ajusta las metas y aprueba. Sin esa aprobación no hay
-// metas nuevas. Lo aprobado pasa a la memoria de los agentes (ag_mem), que la leen en cada corrida.
-// No usa IA y no le manda nada a clientes. Domingos 7 h (o la primera vuelta libre del día): arma el borrador. No avisa a nadie: se mira en el panel.
+// El código mide la semana cerrada (domingo a sábado) y la compara con la anterior. El análisis, las metas, los cupos y los
+// productos para los grupos los escribe la IA (informe-auto.js), que además lo manda por Telegram los domingos desde las 7.
+// Una persona puede corregirlo en el panel. Lo aprobado pasa a la memoria de los agentes (ag_mem). No manda nada a clientes.
 // Apagar el armado automático: SEMANA=0.
 // ============================================================================
 import { turnos, minutosEnHorario, semanaDe, MEDIDA } from "./medidores.js";
@@ -252,19 +251,22 @@ export function faltaParaAprobar(metas, a) {
 }
 
 const marcaMem = (s) => `Informe semanal ${s}:`;
-async function guardarMemoria(env, s, a) {
+export async function guardarMemoria(env, s, a, auto = false) {
   await env.DB.prepare("DELETE FROM ag_mem WHERE texto LIKE ?").bind(marcaMem(s) + "%").run();
-  const partes = [`Funcionó: ${a.funciono}`, `No funcionó: ${a.fallo}`, `Se decidió: ${a.acciones.map((x) => x.que + (x.quien ? ` (${x.quien})` : "")).join("; ")}`, ...(a.cupos.length ? [`Cupos elegidos: ${a.cupos.join(", ")}`] : []), ...(a.grupos?.length ? [`Productos para mandar por los grupos esta semana: ${a.grupos.join(", ")}`] : [])];
-  await env.DB.prepare("INSERT INTO ag_mem (ts, tipo, texto) VALUES (?,?,?)").bind(Date.now(), "decision", corto(`${marcaMem(s)} ${partes.join(". ")}`, 900)).run();
+  // Cupos y grupos van primero: es lo que usan los demás y el texto se corta
+  const partes = [...(auto ? ["Análisis automático de la IA, no es una orden del dueño"] : []), ...(a.cupos?.length ? [`Cupos elegidos: ${a.cupos.join(", ")}`] : []), ...(a.grupos?.length ? [`Productos para mandar por los grupos esta semana: ${a.grupos.join(", ")}`] : []),
+    `Se decidió: ${a.acciones.map((x) => x.que + (x.quien ? ` (${x.quien})` : "")).join("; ")}`, `Funcionó: ${a.funciono}`, `No funcionó: ${a.fallo}`];
+  await env.DB.prepare("INSERT INTO ag_mem (ts, tipo, texto) VALUES (?,?,?)").bind(Date.now(), auto ? "aprendizaje" : "decision", corto(`${marcaMem(s)} ${partes.join(". ")}`, 900)).run();
 }
 
-export async function apiSemana(env, req, url, body, quien) {
+export async function apiSemana(env, req, url, body, quien, iaJSON = null) {
   if (req.method !== "POST") return verInforme(env, url.searchParams.get("s"));
   const b = body || {}, semana = /^\d{4}-\d{2}-\d{2}$/.test(b.semana || "") ? b.semana : semanaCerrada();
   try {
     if (semanaDe(inicioSemana(semana)) !== semana) throw new Error("La semana tiene que empezar un domingo");
     if (semana > semanaCerrada()) throw new Error("Esa semana todavía no terminó");
     if (b.accion === "armar") { await armarInforme(env, { semana }); return { ok: true, ...(await verInforme(env, semana)) }; }
+    if (b.accion === "publicar") { const p = await (await import("./informe-auto.js")).publicar(env, iaJSON, { semana, reserva: true, reenviar: true }); return { ok: true, aviso: p.enviado ? "" : p.motivo, ...(await verInforme(env, semana)) }; }
     await preparar(env);
     const x = await fila(env, semana);
     if (!x) throw new Error("Primero hay que armar el informe");
@@ -287,16 +289,23 @@ export async function apiSemana(env, req, url, body, quien) {
   } catch (e) { return { ok: false, error: String(e?.message || e) }; }
 }
 
-// ---------- Cron: domingo desde las 7 h. Si a las 7 D1 estaba frenada, lo arma la primera vuelta que pueda ----------
-export async function cronSemana(env, ts = Date.now(), avisar = null, base = "") {
-  const d = new Date(ts - AR);
-  if (env.SEMANA === "0" || d.getUTCDay() !== 0 || d.getUTCHours() < 7 || d.getUTCMinutes() % 10) return "";
-  await preparar(env);
+// ---------- Cron: todos los días desde las 7 h avanza la prueba de mensajes; el domingo arma, analiza y manda el informe ----------
+// Si el domingo no se pudo (D1 frenada, Telegram caído), sigue intentando hasta el lunes a la noche. Se manda una sola vez.
+export async function cronSemana(env, ts = Date.now(), iaJSON = null, base = "") {
+  const d = new Date(ts - AR), h = d.getUTCHours(), dia = d.toISOString().slice(0, 10);
+  if (env.SEMANA === "0" || h < 7 || d.getUTCMinutes() % 10) return "";
+  const poner = (k, v) => env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES (?,?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, String(v)).run();
+  if ((await kvGet(env, "pruebas_dia")) !== dia) {
+    await poner("pruebas_dia", dia);
+    await import("./mensajes.js").then((M) => M.avanzarPruebas(env, ts)).catch((e) => console.log("pruebas de mensajes", e?.message || e));
+  }
+  if (d.getUTCDay() > 1) return "";
   const s = semanaCerrada(ts);
-  if (await env.DB.prepare("SELECT semana FROM sem_inf WHERE semana=?").bind(s).first()) return "";
-  // Antes del informe, las pruebas de mensajes avanzan: la que juntó datos queda para que la verifique una persona
-  const prueba = await import("./mensajes.js").then((M) => M.avanzarPruebas(env, ts)).catch(() => "");
-  await armarInforme(env, { semana: s, ahora: ts });
-  if (avisar) await avisar(env, `Informe de la semana del ${diaMes(inicioSemana(s))} al ${diaMes(inicioSemana(s) + 6 * DIA)}: los números están listos. Falta revisarlo, poner las metas y aprobarlo.${prueba === "para_revisar" ? " Además terminó una prueba de mensajes: verificala antes de que se use." : ""}\n${base}/panel#sem`);
-  return "armado";
+  if (((await kvGet(env, "sem_enviado")) || "") >= s || ts - (+(await kvGet(env, "sem_corriendo")) || 0) < 15 * 60e3) return "";
+  await poner("sem_corriendo", ts);   // la IA puede tardar más que los 10 minutos entre vueltas
+  try {
+    // De 7 a 8 espera a la IA; después sale igual, con un análisis hecho solo con los números
+    const p = await (await import("./informe-auto.js")).publicar(env, iaJSON, { semana: s, ahora: ts, base, reserva: h >= 8 || d.getUTCDay() === 1 });
+    return p.enviado ? "enviado" : p.motivo;
+  } finally { await poner("sem_corriendo", 0); }
 }

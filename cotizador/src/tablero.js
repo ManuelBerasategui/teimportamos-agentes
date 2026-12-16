@@ -606,7 +606,7 @@ export async function apiTablero(env, req, url, quien, iaJSON) {
   if (r.startsWith("med/")) { const { apiMedidores } = await import("./medidores.js"); return json(await apiMedidores(env, r.slice(4), url, body)); }
   if (r === "anuncios") { const { apiAnuncios } = await import("./anuncios.js"); return json(await apiAnuncios(env, req, body, quien)); }
   if (r === "mensajes") { const { apiMensajes } = await import("./mensajes.js"); return json(await apiMensajes(env, req, url, body, quien)); }
-  if (r === "semana") { const { apiSemana } = await import("./semana.js"); return json(await apiSemana(env, req, url, body, quien)); }
+  if (r === "semana") { const { apiSemana } = await import("./semana.js"); return json(await apiSemana(env, req, url, body, quien, iaJSON)); }
   if (r === "contenido") { const { apiContenido } = await import("./contenido.js"); return json(await apiContenido(env, req, url, body, quien)); }
   if (r === "videos") { const { apiVideos } = await import("./produccion.js"); return json(await apiVideos(env, req, body, quien)); }
   if (r === "cotizar") { const { apiAutocot } = await import("./autocot.js"); return apiAutocot(env, req, url, iaJSON, body); }

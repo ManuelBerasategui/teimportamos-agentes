@@ -1,8 +1,8 @@
 // ============================================================================
 // QUÉ MENSAJE TRAE MÁS CONSULTAS (pestaña Mensajes del panel)
 // Ordena los mensajes mandados a los grupos por las personas que después escribieron por privado, y compara los que
-// tienen una característica (precio, foto, urgencia…) contra los que no. El código cuenta; no concluye: una persona elige
-// qué probar y cierra la prueba con su conclusión. Las conclusiones las lee el que propone los mensajes del día (grupos.js).
+// tienen una característica (precio, foto, urgencia…) contra los que no. Las pruebas las elige, arranca, cierra y concluye el
+// código con reglas fijas (avanzarPruebas). Las conclusiones las lee el que propone los mensajes del día (grupos.js).
 // No usa IA y no le manda nada a nadie.
 // ============================================================================
 import { atribuirGrupos } from "./medidores.js";
@@ -62,48 +62,72 @@ export function comparar(mensajes, rasgo) {
   return { rasgo, que: r.que, con, sin, pocos, alcance, mezcla };
 }
 
-// ---------- Pruebas que propone y cierra el sistema; las verifica una persona ----------
-// Estados: propuesta (la eligió el sistema, falta que alguien la arranque) → activa → para_revisar (el sistema la cerró con un
-// borrador de conclusión) → sirve / no_sirve / no_alcanza (lo confirmó una persona). Solo lo confirmado llega a los mensajes del día.
+// ---------- Pruebas: las elige, las arranca y las cierra el sistema ----------
+// Estados: activa → sirve / no_sirve / no_alcanza. Nadie las revisa, así que con datos flojos se pide mucha más diferencia.
 export const MAX_DIAS_PRUEBA = 21;
 export function elegirPrueba(mensajes, excluir = new Set()) {
   const l = Object.keys(RASGOS).filter((k) => !excluir.has(k)).map((k) => comparar(mensajes, k)).filter((c) => !c.pocos && c.con.promedio != null && c.sin.promedio != null);
   const puntaje = (c) => (Math.abs(c.con.promedio - c.sin.promedio) / Math.max(c.sin.promedio, c.con.promedio, 0.5)) * (c.alcance ? 0.6 : 1) * (c.mezcla.length ? 0.7 : 1);
   return l.filter((c) => Math.abs(c.con.promedio - c.sin.promedio) >= 0.5).sort((a, b) => puntaje(b) - puntaje(a))[0] || null;
 }
-// Sirve si con eso escribe al menos 30% más gente y medio punto más por mensaje; no sirve si no mejora
-export function veredicto(p, vencida = false) {
+// Datos flojos: un lado fue a más grupos, hay otra característica mezclada o pocas consultas seguras
+export const SEGUROS_MIN = 30;
+export const esFlojo = (p) => !!p.alcance || !!p.mezcla?.length || [p.con, p.sin].some((l) => l.promedio > 0 && l.seguros != null && l.seguros < SEGUROS_MIN);
+// Sirve si con eso escribe al menos 30% más gente (el doble, si los datos son flojos) y medio punto más por mensaje; no sirve si no mejora
+export function veredicto(p) {
   if (p.pocos) return { resultado: "no_alcanza", motivo: `En ${MAX_DIAS_PRUEBA} días hubo ${p.con.n} mensajes con y ${p.sin.n} sin: hacen falta ${MINIMO} de cada lado.` };
-  const c = p.con.promedio, s = p.sin.promedio;
-  if (c >= s * 1.3 && c - s >= 0.5) return { resultado: "sirve", motivo: `Con eso escribieron ${c} personas por mensaje y sin eso ${s}.` };
-  if (c <= s * 1.1) return { resultado: "no_sirve", motivo: `Con eso escribieron ${c} personas por mensaje y sin eso ${s}: no mejora.` };
-  return { resultado: "no_alcanza", motivo: `Con eso ${c} y sin eso ${s}: la diferencia es chica para asegurarlo.` };
+  const c = p.con.promedio, s = p.sin.promedio, flojo = esFlojo(p);
+  if (c >= s * (flojo ? 2 : 1.3) && c - s >= 0.5) return { resultado: "sirve", motivo: `Con eso escribieron ${c} personas por mensaje y sin eso ${s}.` };
+  if (c <= s * (flojo ? 0.8 : 1.1)) return { resultado: "no_sirve", motivo: `Con eso escribieron ${c} personas por mensaje y sin eso ${s}: no mejora.` };
+  return { resultado: "no_alcanza", motivo: `Con eso ${c} y sin eso ${s}: ${flojo ? "hay diferencias entre los dos grupos de mensajes que no dejan asegurarlo" : "la diferencia es chica para asegurarlo"}.` };
 }
 const borrador = (p, v) => [v.motivo,
   p.con.seguros != null ? `Seguros: ${p.con.seguros}% de las consultas con y ${p.sin.seguros}% sin.` : "",
   p.alcance ? `Ojo: los ${p.alcance === "con" ? "que lo tienen" : "que no lo tienen"} fueron a más grupos.` : "",
   p.mezcla.length ? `Ojo: también cambió ${p.mezcla.map((x) => `"${x.que}" (${x.con}% con, ${x.sin}% sin)`).join(", ")}.` : ""].filter(Boolean).join(" ");
 
+// Lo aprendido de una prueba, una sola vez aunque se cierre desde dos lados a la vez
+async function ensenar(env, x, resultado, conclusion, d, ahora) {
+  const marca = `Prueba en los grupos #${x.id},`;
+  await env.DB.prepare("DELETE FROM ag_mem WHERE substr(texto,1,?)=?").bind(marca.length, marca).run();
+  if (resultado !== "no_alcanza") await env.DB.prepare("INSERT INTO ag_mem (ts, tipo, texto) VALUES (?,?,?)").bind(ahora, "aprendizaje", corto(`${marca} ${NOMBRE[resultado]}: ${verRasgo(x.rasgo)?.que || x.que}. ${conclusion} (${d.con?.promedio} personas por mensaje con, ${d.sin?.promedio} sin)`, 900)).run();
+}
+// Un paso por día (cronSemana): cierra la que juntó casos o venció y arranca la siguiente
 export async function avanzarPruebas(env, ahora = Date.now()) {
   await preparar(env);
+  let cerro = "";
+  // Las que quedaron esperando a una persona antes del 16/12/2026
+  for (const x of await todas(env, "SELECT * FROM g_prueba WHERE estado='para_revisar'")) {
+    const d = J(x.datos, {}), v = d.con && d.sin ? veredicto({ ...d, pocos: !(d.con.n >= MINIMO && d.sin.n >= MINIMO) }) : { resultado: "no_alcanza" };
+    await env.DB.prepare("UPDATE g_prueba SET estado=?, cerro='sistema' WHERE id=?").bind(v.resultado, x.id).run();
+    await ensenar(env, x, v.resultado, x.conclusion, d, ahora).catch((e) => console.log("mensajes memoria", e?.message || e));
+    cerro = v.resultado;
+  }
   const a = await activa(env);
   if (a) {
-    const m = await medirMensajes(env, a.desde, ahora), p = comparar(m.mensajes.filter((x) => x.ts >= a.desde), a.rasgo), vencida = ahora - a.desde > MAX_DIAS_PRUEBA * DIA;
-    if (!p.pocos || vencida) {
-      const v = veredicto(p, vencida);
-      await env.DB.prepare("UPDATE g_prueba SET estado='para_revisar', conclusion=?, datos=?, cerrada_ts=? WHERE id=? AND estado='activa'").bind(borrador(p, v), JSON.stringify({ con: p.con, sin: p.sin, alcance: p.alcance, mezcla: p.mezcla, propuesto: v.resultado }), ahora, a.id).run();
-      return "para_revisar";
-    }
-    return "";
+    const m = await medirMensajes(env, a.desde, ahora), p = comparar(m.mensajes.filter((x) => x.ts >= a.desde), a.rasgo);
+    if (p.pocos && ahora - a.desde <= MAX_DIAS_PRUEBA * DIA) return cerro;
+    const v = veredicto(p), conclusion = borrador(p, v), d = { con: p.con, sin: p.sin, alcance: p.alcance, mezcla: p.mezcla };
+    await env.DB.prepare("UPDATE g_prueba SET estado=?, conclusion=?, datos=?, cerro='sistema', cerrada_ts=? WHERE id=? AND estado='activa'").bind(v.resultado, conclusion, JSON.stringify(d), ahora, a.id).run();
+    await ensenar(env, a, v.resultado, conclusion, d, ahora).catch((e) => console.log("mensajes memoria", e?.message || e));
+    cerro = v.resultado;
   }
-  if (await env.DB.prepare("SELECT id FROM g_prueba WHERE estado IN ('propuesta','para_revisar') LIMIT 1").first()) return "";
-  // Lo que ya se confirmó (90 días) o se descartó hace poco (30 días) no se vuelve a proponer
-  const ya = await todas(env, "SELECT rasgo, estado, COALESCE(cerrada_ts, desde) t FROM g_prueba WHERE estado NOT IN ('activa','propuesta','para_revisar')");
+  // La que estaba propuesta arranca ahora; si no hay, se elige otra. Lo concluido no se repite por 90 días y lo demás por 30
+  const arrancar = (que, rasgo, datos) => env.DB.prepare("INSERT INTO g_prueba (que, rasgo, desde, estado, quien, datos) SELECT ?,?,?,'activa','sistema',? WHERE NOT EXISTS (SELECT 1 FROM g_prueba WHERE estado='activa')").bind(que, rasgo, ahora, datos).run();
+  const prop = await env.DB.prepare("SELECT * FROM g_prueba WHERE estado='propuesta' ORDER BY id DESC LIMIT 1").first();
+  if (prop) { await env.DB.prepare("DELETE FROM g_prueba WHERE estado='propuesta'").run(); await arrancar(prop.que, prop.rasgo, prop.datos); return cerro || "arrancó"; }
+  const ya = await todas(env, "SELECT rasgo, estado, COALESCE(cerrada_ts, desde) t FROM g_prueba WHERE estado<>'activa'");
   const excluir = new Set(ya.filter((x) => ahora - x.t < (["sirve", "no_sirve"].includes(x.estado) ? 90 : 30) * DIA).map((x) => x.rasgo));
   const m = await medirMensajes(env, ahora - 60 * DIA, ahora), c = elegirPrueba(m.mensajes, excluir);
-  if (!c) return "";
-  await env.DB.prepare("INSERT INTO g_prueba (que, rasgo, desde, estado, quien, datos) VALUES (?,?,?,'propuesta','sistema',?)").bind(`${c.que}: en los últimos 60 días los que lo tienen trajeron ${c.con.promedio} personas por mensaje y los que no ${c.sin.promedio}. ¿Se confirma con los mensajes que vienen?`, c.rasgo, ahora, JSON.stringify({ con: c.con, sin: c.sin, alcance: c.alcance, mezcla: c.mezcla })).run();
-  return "propuesta";
+  if (!c) return cerro;
+  await arrancar(`${c.que}: en los últimos 60 días los que lo tienen trajeron ${c.con.promedio} personas por mensaje y los que no ${c.sin.promedio}. ¿Se confirma con los mensajes que vienen?`, c.rasgo, JSON.stringify({ con: c.con, sin: c.sin, alcance: c.alcance, mezcla: c.mezcla }));
+  return cerro || "arrancó";
+}
+// Para el informe del domingo: lo que se cerró en la semana y lo que se está probando. Solo lee
+export async function resumenPruebas(env, desde) {
+  await preparar(env);
+  const a = await activa(env), l = await todas(env, "SELECT * FROM g_prueba WHERE estado IN ('sirve','no_sirve','no_alcanza') AND cerrada_ts>=? ORDER BY id DESC LIMIT 5", desde);
+  return { cerradas: l.map((x) => ({ que: verRasgo(x.rasgo)?.que || x.que, estado: x.estado, conclusion: x.conclusion || "" })), enCurso: a ? verRasgo(a.rasgo)?.que || a.que : "" };
 }
 
 export async function medirMensajes(env, desde, ahora = Date.now()) {
@@ -124,7 +148,6 @@ export async function medirMensajes(env, desde, ahora = Date.now()) {
   return { mensajes, sinTexto, cortado, grupos: todosLosGrupos, excluidos };
 }
 
-// ---------- Pruebas: las elige y las cierra una persona ----------
 const ESQUEMA = "CREATE TABLE IF NOT EXISTS g_prueba (id INTEGER PRIMARY KEY AUTOINCREMENT, que TEXT, rasgo TEXT, desde INTEGER, estado TEXT DEFAULT 'activa', conclusion TEXT, datos TEXT, quien TEXT, cerro TEXT, cerrada_ts INTEGER)";
 const preparar = (env) => env.DB.prepare(ESQUEMA).run();
 const activa = (env) => env.DB.prepare("SELECT * FROM g_prueba WHERE estado='activa' ORDER BY id DESC LIMIT 1").first();
@@ -150,15 +173,12 @@ export function agruparRepetidos(mensajes) {
 
 export async function verMensajes(env, dias = 30, ahora = Date.now()) {
   await preparar(env);
-  await avanzarPruebas(env, ahora).catch((e) => console.log("pruebas", e?.message || e));
   const d = dias >= 60 ? 60 : 30, desde = ahora - d * DIA, a = await activa(env);
   const desdePrueba = a ? Math.max(a.desde, ahora - 60 * DIA) : desde;
   const m = await medirMensajes(env, Math.min(desde, desdePrueba), ahora);
   const del = m.mensajes.filter((x) => x.ts >= desde);
   const personas = new Set(del.flatMap((x) => x.convs));
-  const cerradas = await todas(env, "SELECT * FROM g_prueba WHERE estado NOT IN ('activa','cancelada','propuesta','para_revisar','descartada') ORDER BY id DESC LIMIT 20");
-  const pend = await todas(env, "SELECT * FROM g_prueba WHERE estado IN ('propuesta','para_revisar') ORDER BY id DESC");
-  const fila = (x) => x && { id: x.id, que: x.que, rasgo: x.rasgo, rasgoQue: verRasgo(x.rasgo)?.que || x.rasgo, conclusion: x.conclusion || "", desde: x.desde, ts: x.cerrada_ts, datos: J(x.datos, null) };
+  const cerradas = await todas(env, "SELECT * FROM g_prueba WHERE estado IN ('sirve','no_sirve','no_alcanza') ORDER BY id DESC LIMIT 20");
   return {
     dias: d, minimo: MINIMO, sinTexto: m.sinTexto, cortado: m.cortado, grupos: m.grupos, excluidos: m.excluidos,
     resumen: { mensajes: del.length, conConsulta: del.filter((x) => x.personas).length, personas: personas.size, promedio: lado(del.filter((x) => !x.fresco && !x.caido)).promedio },
@@ -167,7 +187,7 @@ export async function verMensajes(env, dias = 30, ahora = Date.now()) {
     comparaciones: Object.keys(RASGOS).map((k) => comparar(del, k)).filter((c) => c.con.n && c.sin.n),
     prueba: a ? { ...comparar(m.mensajes.filter((x) => x.ts >= desdePrueba), a.rasgo), id: a.id, que: a.que, rasgoQue: verRasgo(a.rasgo).que, desde: a.desde, quien: a.quien } : null,
     cerradas: cerradas.map((x) => ({ id: x.id, que: x.que, estado: x.estado, conclusion: x.conclusion, quien: x.cerro, ts: x.cerrada_ts, datos: J(x.datos, null) })),
-    propuesta: fila(pend.find((x) => x.estado === "propuesta")), revisar: fila(pend.find((x) => x.estado === "para_revisar")), maxDias: MAX_DIAS_PRUEBA,
+    maxDias: MAX_DIAS_PRUEBA,
   };
 }
 
@@ -178,38 +198,25 @@ export async function apiMensajes(env, req, url, body, quien) {
   try {
     await preparar(env);
     const a = await activa(env);
-    const pendiente = async (estado) => { const x = await env.DB.prepare("SELECT * FROM g_prueba WHERE id=? AND estado=?").bind(+b.id, estado).first(); if (!x) throw new Error("Esa prueba ya cambió: recargá la página"); return x; };
-    if (b.accion === "arrancar") {
-      if (a) throw new Error("Ya hay una prueba en curso: cerrala antes de empezar otra");
-      if (await env.DB.prepare("SELECT id FROM g_prueba WHERE estado='para_revisar'").first()) throw new Error("Primero verificá la prueba que terminó");
-      const x = await pendiente("propuesta");
-      await env.DB.prepare("UPDATE g_prueba SET estado='activa', desde=?, quien=? WHERE id=?").bind(Date.now(), corto(quien, 60), x.id).run();
-    } else if (b.accion === "otra") {
-      const x = await pendiente("propuesta");
-      await env.DB.prepare("UPDATE g_prueba SET estado='descartada', cerro=?, cerrada_ts=? WHERE id=?").bind(corto(quien, 60), Date.now(), x.id).run();
-    } else if (b.accion === "probar") {
-      if (a) throw new Error("Ya hay una prueba en curso: cerrala antes de empezar otra, así se sabe qué causó la diferencia");
-      await env.DB.prepare("UPDATE g_prueba SET estado='descartada', cerrada_ts=? WHERE estado='propuesta'").bind(Date.now()).run();
+    if (b.accion === "probar") {
+      if (a && a.quien !== "sistema") throw new Error("Ya hay una prueba en curso: cerrala antes de empezar otra, así se sabe qué causó la diferencia");
       const que = corto(b.que, 200), rasgo = b.rasgo === "palabra" ? "palabra:" + corto(b.palabra, 40) : String(b.rasgo || "");
       if (que.length < 10) throw new Error("Escribí qué querés probar y qué esperás que pase");
       if (!verRasgo(rasgo)) throw new Error("Elegí qué cambia en el mensaje (si es una palabra, de 3 letras o más)");
+      // Lo que elige una persona le gana a lo que eligió el sistema
+      if (a) await env.DB.prepare("UPDATE g_prueba SET estado='cancelada', cerro=?, cerrada_ts=? WHERE id=?").bind(corto(quien, 60), Date.now(), a.id).run();
       await env.DB.prepare("INSERT INTO g_prueba (que, rasgo, desde, quien) VALUES (?,?,?,?)").bind(que, rasgo, Date.now(), corto(quien, 60)).run();
     } else if (b.accion === "cancelar") {
       if (a) await env.DB.prepare("UPDATE g_prueba SET estado='cancelada', cerro=?, cerrada_ts=? WHERE id=?").bind(corto(quien, 60), Date.now(), a.id).run();
-    } else if (b.accion === "cerrar" || b.accion === "confirmar") {
-      // Cerrar a mano la que está en curso, o confirmar la que cerró el sistema: termina igual, con la conclusión de una persona
-      const x = a && a.id === +b.id ? a : await env.DB.prepare("SELECT * FROM g_prueba WHERE id=? AND estado='para_revisar'").bind(+b.id).first();
-      if (!x) throw new Error("Esa prueba ya no está en curso");
+    } else if (b.accion === "cerrar") {
+      if (!a || a.id !== +b.id) throw new Error("Esa prueba ya no está en curso");
       if (!Object.hasOwn(NOMBRE, b.resultado)) throw new Error("Elegí el resultado");
       const conclusion = corto(b.conclusion, 600);
       if (conclusion.length < 15) throw new Error("Escribí tu conclusión: qué dato lo muestra y qué hacemos de ahora en más");
-      let d;
-      if (x.estado === "activa") { const m = await medirMensajes(env, x.desde, Date.now()), p = comparar(m.mensajes.filter((y) => y.ts >= x.desde), x.rasgo); d = { con: p.con, sin: p.sin, pocos: p.pocos }; }
-      else { d = J(x.datos, {}); d.pocos = !(d.con?.n >= MINIMO && d.sin?.n >= MINIMO); }
-      if (d.pocos && b.resultado !== "no_alcanza") throw new Error(`Todavía hay pocos mensajes (${d.con?.n} con y ${d.sin?.n} sin; hacen falta ${MINIMO} de cada lado). Esperá o cerrala como "No alcanza"`);
-      delete d.pocos;
-      await env.DB.prepare("UPDATE g_prueba SET estado=?, conclusion=?, datos=?, cerro=?, cerrada_ts=? WHERE id=?").bind(b.resultado, conclusion, JSON.stringify(d), corto(quien, 60), Date.now(), x.id).run();
-      if (b.resultado !== "no_alcanza") await env.DB.prepare("INSERT INTO ag_mem (ts, tipo, texto) VALUES (?,?,?)").bind(Date.now(), "aprendizaje", corto(`Prueba en los grupos, ${NOMBRE[b.resultado]}: ${x.que}. ${conclusion} (${d.con?.promedio} personas por mensaje con, ${d.sin?.promedio} sin)`, 900)).run().catch((e) => console.log("mensajes memoria", e?.message || e));
+      const m = await medirMensajes(env, a.desde, Date.now()), p = comparar(m.mensajes.filter((y) => y.ts >= a.desde), a.rasgo), d = { con: p.con, sin: p.sin };
+      if (p.pocos && b.resultado !== "no_alcanza") throw new Error(`Todavía hay pocos mensajes (${p.con.n} con y ${p.sin.n} sin; hacen falta ${MINIMO} de cada lado). Esperá o cerrala como "No alcanza"`);
+      await env.DB.prepare("UPDATE g_prueba SET estado=?, conclusion=?, datos=?, cerro=?, cerrada_ts=? WHERE id=?").bind(b.resultado, conclusion, JSON.stringify(d), corto(quien, 60), Date.now(), a.id).run();
+      await ensenar(env, a, b.resultado, conclusion, d, Date.now()).catch((e) => console.log("mensajes memoria", e?.message || e));
     } else if (b.accion === "grupos") {
       const no = [...new Set((Array.isArray(b.excluidos) ? b.excluidos : []).map((x) => String(x).slice(0, 200)))].slice(0, 100);
       await env.DB.prepare("INSERT INTO kv (k,v,exp) VALUES ('msj_grupos_no',?,NULL) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(JSON.stringify(no)).run();

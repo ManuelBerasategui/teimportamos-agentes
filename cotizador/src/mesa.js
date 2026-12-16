@@ -1168,7 +1168,7 @@ const inicioDiaAR = (ts) => Date.parse(diaAR(ts) + "T00:00:00-03:00");
 const domingoDeFoto = (ts) => { const d0 = inicioDiaAR(ts), sem = Math.round((d0 - FOTO_ANCLA) / (7 * DIA)); return new Date(ts - AR).getUTCDay() === 0 && sem >= 0 && sem % 2 === 0; };
 // La próxima foto programada (domingo por medio, 08:05) que todavía no se sacó
 export function proximaFotoWeb(ahora = Date.now(), ult = 0) {
-  for (let i = 0; i <= 21; i++) {
+  for (let i = 0; i <= 28; i++) {
     const t = inicioDiaAR(ahora) + i * DIA + FOTO_HORA;
     if (domingoDeFoto(t) && t + 6 * H > ahora && !(ult >= t - 5 * 60e3 && ult < t + 6 * H)) return t;
   }
