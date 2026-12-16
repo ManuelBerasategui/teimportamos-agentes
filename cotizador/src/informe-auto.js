@@ -3,7 +3,7 @@
 // Toma lo que midió semana.js, la IA escribe el análisis y elige cupos, productos para los grupos y metas, y sale por Telegram.
 // Nadie lo revisa antes, así que el código controla a la IA: los números que cita tienen que existir, los productos tienen que
 // estar en "Lo que pide la gente" y las metas tienen que ser alcanzables. Si la IA no responde bien, se arma solo con los números.
-// Los objetivos se cambian desde Telegram con botones o escribiendo "objetivo reels 15", y cada área puede tener su encargado.
+// Los objetivos se cambian desde Telegram con botones o escribiendo "objetivo reels 15". Todo va al Telegram predeterminado.
 // ============================================================================
 import { INDICADORES, armarInforme, verInforme, proponerMetas, guardarMemoria, inicioSemana } from "./semana.js";
 
@@ -125,7 +125,9 @@ export function textoInforme(inf, pruebas, base = "") {
   return L.join("\n").slice(0, 4000 - pie.length) + pie;
 }
 
-const encargado = (env, area) => kvGet(env, "area_resp:" + area);
+// Mandar cada área a su encargado: apagado por ahora (16/12/2026), todo va al Telegram predeterminado. Con activo: true vuelve el botón para elegirlos
+export const ENCARGADOS = { activo: false };
+const encargado = async (env, area) => (ENCARGADOS.activo ? kvGet(env, "area_resp:" + area) : null);
 const chatDe = (env, quien) => (quien ? kvGet(env, "telegram_chat:" + quien) : null);
 const chatGeneral = async (env) => env.TELEGRAM_CHAT || (await kvGet(env, "telegram_chat"));
 const NOMBRE_OK = (n) => new TextEncoder().encode(n).length <= 30;
@@ -136,7 +138,7 @@ export function mensajeArea(area, inf, quien = "") {
   if (!ks.length) return null;
   return {
     text: `🎯 Objetivos de ${ar.que} para esta semana${quien ? ` · a cargo de ${quien}` : ""}\n\n${ks.map((k) => `• ${INDICADORES[k].que}: ${num(inf.metas[k])} (la semana pasada, ${num(f[k]?.valor)})`).join("\n")}\n\nLos propuso la IA. Si alguno no tiene sentido, cambialo con los botones o escribí "objetivo ${NOMBRE[ks[0]].toLowerCase()} ${inf.metas[ks[0]]}".`,
-    reply_markup: { inline_keyboard: [...ks.map((k) => [{ text: "➖", callback_data: `sem:m:${s}:${k}:-` }, { text: `${NOMBRE[k]}: ${num(inf.metas[k])}`, callback_data: "sem:n" }, { text: "➕", callback_data: `sem:m:${s}:${k}:+` }]), [{ text: quien ? "👤 Cambiar quién los lleva" : "👤 Elegir quién los lleva", callback_data: `sem:q:${s}:${area}` }]] },
+    reply_markup: { inline_keyboard: [...ks.map((k) => [{ text: "➖", callback_data: `sem:m:${s}:${k}:-` }, { text: `${NOMBRE[k]}: ${num(inf.metas[k])}`, callback_data: "sem:n" }, { text: "➕", callback_data: `sem:m:${s}:${k}:+` }]), ...(ENCARGADOS.activo ? [[{ text: quien ? "👤 Cambiar quién los lleva" : "👤 Elegir quién los lleva", callback_data: `sem:q:${s}:${area}` }]] : [])] },
   };
 }
 
@@ -210,6 +212,7 @@ export async function botonSemana(env, cb, conocidos) {
     await ponerMeta(env, semana, x, n); inf.metas[x] = n;
     await listo(`${NOMBRE[x]}: ${num(n)}`); return editar(mensajeArea(area, inf, await encargado(env, area)));
   }
+  if ((que === "q" || que === "a") && !ENCARGADOS.activo) return listo("Por ahora todo llega a este chat");
   if (que === "q") {
     const gente = [...new Set((await env.DB.prepare("SELECT k FROM kv WHERE k>='telegram_chat:' AND k<'telegram_chat;'").all()).results.map((r) => r.k.slice(14)))].filter(NOMBRE_OK).slice(0, 20);
     await listo(gente.length ? "" : "Nadie más conectó su Telegram todavía");

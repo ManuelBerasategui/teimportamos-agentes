@@ -58,11 +58,23 @@ chk("escribiendo el objetivo", /Reels|reels: 15/.test(await escribir("objetivo r
 await escribir("Objetivo alcance por reel 12.500"); chk("con varias palabras y miles", meta("alcance_ig") === 12500);
 chk("si no entiende, explica cómo", /Escribilo así/.test(await escribir("objetivo tiempo 5")) && meta("reels") === 15);
 chk("pide el informe cuando quiere", /SEMANA DEL/.test(await escribir("informe")) && /Objetivos de Redes/.test(await escribir("objetivos")));
+chk("por ahora todo va al predeterminado, sin botón de encargados", !tg.some((x) => /quién los lleva/.test(JSON.stringify(x))) && msgs().every((x) => String(x.chat_id) === "100"));
+db.prepare("INSERT INTO kv (k,v) VALUES ('area_resp:redes','juan')").run(); await escribir("objetivos"); chk("aunque haya un encargado guardado", !/a cargo de/.test(JSON.stringify(tg))); db.prepare("DELETE FROM kv WHERE k='area_resp:redes'").run();
+await tocar(`sem:a:${SEM}:redes:juan`); chk("apagado no asigna a nadie", !kv("area_resp:redes"));
+I.ENCARGADOS.activo = true;
 await tocar(`sem:q:${SEM}:redes`); chk("muestra quién puede llevar el área", tg.some((x) => x.m === "editMessageText" && JSON.stringify(x.reply_markup).includes(`sem:a:${SEM}:redes:juan`)));
 await tocar(`sem:a:${SEM}:redes:juan`); chk("la persona elegida los recibe", kv("area_resp:redes") === "juan" && msgs().some((x) => x.chat_id === "200" && /a cargo de Redes/.test(x.text)));
 tg = []; const sig = S.sumarDias(SEM, 7); await S.cronSemana(env, dom + 7 * D + H, ia, "https://x");
 chk("la semana siguiente: redes a su encargado y el resto al general", msgs().some((x) => x.chat_id === "200" && /Objetivos de Redes/.test(x.text)) && !msgs().some((x) => x.chat_id === "100" && /Objetivos de Redes/.test(x.text)) && msgs().filter((x) => /^📊/.test(x.text)).length === 2);
 chk("compara contra el objetivo cambiado en Telegram", (await S.verInforme(env, sig, dom + 7 * D)).informe.filas.find((x) => x.k === "reels").meta === 15);
+
+// Primer envío real: la semana anterior quedó sin mandar y sirve de referencia
+I.ENCARGADOS.activo = false;
+({ db, env } = await base()); tg = []; const ref = S.sumarDias(SEM, 7), t0 = S.inicioSemana(ref) + D;
+for (let k = 0; k < 4; k++) db.prepare("INSERT INTO ig_posts (id,tipo,ts,alcance) VALUES (?,'REELS',?,1000)").run("n" + k, t0 + k);
+chk("a mitad de semana no manda nada", (await S.cronSemana(env, dom + 3 * D, ia, "https://x")) === "" && !msgs().length);
+await S.cronSemana(env, dom + 7 * D + H, ia, "https://x");
+chk("el domingo manda solo el de esa semana, comparado con la anterior", msgs().filter((x) => /^📊/.test(x.text)).length === 1 && /13\/12 al 19\/12/.test(msgs()[0].text) && /Reels en Instagram: 4 \(antes 8\)/.test(msgs()[0].text) && msgs().every((x) => x.chat_id === "100"));
 
 // 3) La IA controlada
 ({ db, env } = await base()); tg = []; prompts = []; let v = 0;
