@@ -987,7 +987,7 @@ export async function preguntarMesa(env, iaJSON, pregunta, agente = "mesa") {
   }
   if (C.pideArrastrar(q)) {
     const al = C.alcanceOrden(q), r = await C.arrastrar(env, { dia: C.diaAR(), cuentas: /\b(moda|principal)\b/i.test(q) ? al.cuentas : C.CUENTAS, tipo: al.tipo });
-    const respuesta = r.ok ? `Listo, pasé ${r.movidas.filter((m) => m.de === C.diaAR()).length} a mañana (al principio del día; lo que no entraba se corrió un día más):\n${r.movidas.map((m) => `· ${m.tema} → ${C.nombreDia(m.a)}`).join("\n")}\n\nQuedan como propuesta. Si no te gusta, decime "deshacé".` : "No hay nada pendiente de hoy para pasar a mañana (lo tildado como subido o marcado 📌 fijo no se mueve).";
+    const respuesta = r.ok ? `Listo. ${C.textoReplan({ movidas: r.movidas, sacadas: r.sacadas })}\n\nQuedan como propuesta. Si no te gusta, decime "deshacé".` : "No hay nada pendiente de hoy para pasar a mañana (lo tildado como subido o marcado 📌 fijo no se mueve).";
     await anotar(respuesta); return { respuesta, agente: A, plan: !!r.ok, entendi: "", consultas: ["plan de contenido"], seguir: [] };
   }
   // Orientación nueva ("orientemos todas las historias a zapatillas y remeras vintage"): se rearma el día y lo que no entra pasa a mañana
@@ -1005,6 +1005,7 @@ ${ver(ayer)}
 DE MAÑANA (para no repetir; podés traer uno a hoy con su id):
 ${ver(manana)}
 ${charlaCorta ? "CHARLA RECIENTE (puede explicar a qué se refiere):\n" + charlaCorta + "\n" : ""}Armá la lista COMPLETA y en orden de lo que se sube ese día en cada cuenta, siguiendo la orientación. Para dejar uno que ya estaba, poné solo {"id":"..."}; para uno nuevo {"tema":"qué se muestra, concreto","detalle":"cómo (foto, encuesta, caja de preguntas, reel)","palabra":"PALABRA que escribe la gente, solo en la última"}. Lo que no pongas pasa solo a mañana, no se pierde: no lo agregues por compromiso. Las que dicen YA SUBIDA o FIJA no las pongas (quedan igual).
+Cada producto que nombra Manuel tiene que tener AL MENOS UNA historia propia con el producto en real (fotos o video nuestro, del proveedor o del socio), no solo mencionado al pasar. Si dice "todas", cambiá todo lo que no esté subido ni fijo: no dejes historias de otros productos (de mallas, perfumes, etc.); las de estructura (prueba real, encuesta) solo si las adaptás al producto nuevo. El cierre con palabra va UNO solo y al final, con una palabra que corresponda a lo nuevo.
 Estructura que funciona: 4 a 6 historias. Arranca con algo fácil de tocar (encuesta o pregunta), sigue con el producto en real (fotos o video propio), una prueba (precio, cálculo o detrás de escena) y cierra con la palabra clave para escribir por privado.
 Reglas que no se rompen: nada de marcas ni réplicas (si Manuel nombra una marca, usá el producto genérico: "chombas", "remeras vintage", "zapatillas" y avisalo en "porque"); nada de famosos; no inventes precios ni plazos (si hace falta un número poné {precio} para que lo complete Manuel); nada de promesas de ganancia.
 Cuentas a rearmar: ${al.cuentas.join(", ")}.

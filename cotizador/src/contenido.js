@@ -171,16 +171,25 @@ export function alcanceOrden(texto, hoy = diaAR()) {
   return { cuentas, tipo, dia };
 }
 const fijoO = (x) => x.estado === "hecho" || x.fijo;
-// Mueve "llegan" al principio de "dia" y corre lo que no entra al día siguiente, en cascada (como mucho 21 días).
-function encolar(items, llegan, { dia, cuenta, tipo }, movidas, tope = 21) {
+// Mete "llegan" en "dia" ANTES del cierre con palabra de ese día (el día crece; no empuja a los siguientes).
+// Una historia de cierre (con palabra) que llega a un día que ya tiene su cierre no se mueve: se saca (queda en la copia para deshacer).
+// Solo si el día pasa de 8 renglones, lo que sobra va al día siguiente.
+const TOPE_DIA = 8;
+function encolar(items, llegan, { dia, cuenta, tipo }, movidas, sacadas = [], tope = 7) {
   let cola = llegan.slice();
   for (let k = 0; cola.length && k < tope; k++, dia = sumar(dia, 1)) {
-    const del = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo);
+    const del = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo).sort((a, b) => a.n - b.n);
+    const tieneCierre = del.some((x) => x.palabra);
+    if (tieneCierre) { for (const x of cola.filter((y) => y.palabra)) sacadas.push({ tema: x.tema, de: x.dia }); cola = cola.filter((y) => !y.palabra); }
+    if (!cola.length) break;
     const fijos = del.filter(fijoO), libres = del.filter((x) => !fijoO(x));
-    const cupo = Math.max(del.length, 5);
-    const entran = [...cola, ...libres].slice(0, Math.max(0, cupo - fijos.length));
-    const sobran = [...cola, ...libres].slice(entran.length);
-    for (const x of del) if (!fijoO(x)) items.splice(items.indexOf(x), 1);
+    let iCierre = -1; for (let q = libres.length - 1; q >= 0; q--) if (libres[q].palabra) { iCierre = q; break; }
+    const orden = iCierre >= 0 ? [...libres.slice(0, iCierre), ...cola, ...libres.slice(iCierre)] : [...libres, ...cola];
+    const lugar = Math.max(0, TOPE_DIA - fijos.length);
+    // si no entra todo, lo que sobra son los que llegaron (los del día quedan)
+    const sobran = orden.length > lugar ? cola.slice(cola.length - (orden.length - lugar)) : [];
+    const entran = orden.filter((x) => !sobran.includes(x));
+    for (const x of libres) items.splice(items.indexOf(x), 1);
     numerar(items, fijos, entran, { dia, cuenta, tipo }, movidas);
     cola = sobran;
   }
@@ -199,7 +208,7 @@ function numerar(items, fijos, nuevos, { dia, cuenta, tipo }, movidas) {
 // orden: { [cuenta]: [ {id} para dejar uno que ya estaba | {tema, detalle, palabra} nuevo ] }
 export async function replanificar(env, orden, { dia = diaAR(), tipo = "historia" } = {}) {
   const items = await leerTodo(env), copia = JSON.parse(JSON.stringify(items));
-  const porId = new Map(items.map((x) => [x.id, x])), movidas = [], hoyQueda = {}, errores = [];
+  const porId = new Map(items.map((x) => [x.id, x])), movidas = [], sacadas = [], hoyQueda = {}, errores = [];
   for (const [cuenta, lista] of Object.entries(orden || {})) {
     if (!CUENTAS.includes(cuenta) || !Array.isArray(lista) || !lista.length) continue;
     const del = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo);
@@ -216,26 +225,26 @@ export async function replanificar(env, orden, { dia = diaAR(), tipo = "historia
     const desplazados = libres.filter((x) => !usados.has(x.id));
     for (const x of [...libres, ...nuevos.filter((y) => y.id && y.dia !== dia)]) { const i = items.indexOf(x); if (i >= 0) items.splice(i, 1); }
     numerar(items, fijos, nuevos, { dia, cuenta, tipo }, []);
-    encolar(items, desplazados, { dia: sumar(dia, 1), cuenta, tipo }, movidas);
+    encolar(items, desplazados, { dia: sumar(dia, 1), cuenta, tipo }, movidas, sacadas);
     hoyQueda[cuenta] = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo).sort((a, b) => a.n - b.n);
   }
   if (!Object.keys(hoyQueda).length) return { ok: false, errores: errores.length ? errores : ["no llegó ninguna historia para hoy"] };
   await guardarCopia(env, copia);
   await guardarTodo(env, items);
-  return { ok: true, dia, hoy: hoyQueda, movidas, errores };
+  return { ok: true, dia, hoy: hoyQueda, movidas, sacadas, errores };
 }
 // "Pasá lo que no subí a mañana": lo pendiente (no fijo) de ese día va al principio del siguiente
 export async function arrastrar(env, { dia = diaAR(), cuentas = CUENTAS, tipo = "historia" } = {}) {
-  const items = await leerTodo(env), copia = JSON.parse(JSON.stringify(items)), movidas = [];
+  const items = await leerTodo(env), copia = JSON.parse(JSON.stringify(items)), movidas = [], sacadas = [];
   for (const cuenta of cuentas) {
     const pend = items.filter((x) => x.dia === dia && x.cuenta === cuenta && x.tipo === tipo && !fijoO(x)).sort((a, b) => a.n - b.n);
     if (!pend.length) continue;
     for (const x of pend) items.splice(items.indexOf(x), 1);
-    encolar(items, pend, { dia: sumar(dia, 1), cuenta, tipo }, movidas);
+    encolar(items, pend, { dia: sumar(dia, 1), cuenta, tipo }, movidas, sacadas);
   }
-  if (!movidas.length) return { ok: false, movidas };
+  if (!movidas.length && !sacadas.length) return { ok: false, movidas, sacadas };
   await guardarCopia(env, copia); await guardarTodo(env, items);
-  return { ok: true, movidas };
+  return { ok: true, movidas, sacadas };
 }
 const CLAVE_COPIA = "contenido:deshacer";
 async function guardarCopia(env, items) {
@@ -255,7 +264,8 @@ export async function hayDeshacer(env) { const c = await leerCopia(env); return 
 export function textoReplan(r) {
   const L = [];
   for (const [c, l] of Object.entries(r.hoy || {})) L.push(`Cuenta ${NOM_CUENTA[c]}, ${nombreDia(r.dia)}:\n` + l.map((x) => "· " + linea(x)).join("\n"));
-  if (r.movidas?.length) L.push("Pasan a otro día:\n" + r.movidas.map((m) => `· ${m.tema} → ${nombreDia(m.a)}`).join("\n"));
+  if (r.movidas?.length) L.push("Pasan a otro día (antes del cierre de ese día):\n" + r.movidas.map((m) => `· ${m.tema} → ${nombreDia(m.a)}`).join("\n"));
+  if (r.sacadas?.length) L.push("No las paso (el día siguiente ya tiene su cierre con palabra):\n" + r.sacadas.map((m) => `· ${m.tema}`).join("\n"));
   return L.join("\n\n");
 }
 // ---------- API ----------

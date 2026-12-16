@@ -67,18 +67,21 @@ console.log(`sim-contenido (2): ${ok} ok, ${mal} fallas`);
   chk("respeta subida y fija en su número", hoyP.find((x) => x.n === 1).tema === "Toque fácil" && hoyP.find((x) => x.n === 4).tema === "Prueba real" && hoyP.find((x) => x.n === 4).fijo);
   chk("nuevas en los huecos", hoyP.filter((x) => x.propuesta).map((x) => x.n).join() === "2,3,5,6" && hoyP.find((x) => x.n === 2).tema.startsWith("Encuesta") && hoyP.find((x) => x.n === 6).tema === "Escribí CUPO");
   const man = it.filter((x) => x.dia === M && x.cuenta === "principal").sort((a, b) => a.n - b.n);
-  chk("desplazadas van al principio de mañana", man.length === 5 && man[0].tema === "Ropa y zapatillas" && man[1].tema === "Cupo mallas" && /movida desde/.test(man[0].nota) && man[2].tema === "M1");
-  const pasado = it.filter((x) => x.dia === "2026-12-18" && x.cuenta === "principal").map((x) => x.tema);
-  chk("lo que no entra mañana se corre un día más", pasado.join() === "M4,M5");
+  chk("desplazadas van a mañana antes del cierre, sin empujar días", man.map((x) => x.tema).join() === "M1,M2,M3,M4,M5,Ropa y zapatillas,Cupo mallas" && /movida desde/.test(man[5].nota) && it.filter((x) => x.dia === "2026-12-18").length === 0);
   chk("moda no se toca", it.filter((x) => x.cuenta === "moda").length === 2 && it.filter((x) => x.cuenta === "moda").every((x) => !x.propuesta));
   chk("texto para el chat", /Pasan a otro día/.test(C.textoReplan(r)) && /Ropa y zapatillas → jueves 17\/12/.test(C.textoReplan(r)));
+  // un cierre con palabra no se duplica en el día siguiente
+  const k3 = new Map(), e3 = { KV: { get: async (k) => k3.get(k) ?? null, put: async (k, v) => void k3.set(k, v) }, DB: e2.DB };
+  await C.aplicarCambios(e3, [{ dia: H, tipo: "historia", n: 1, tema: "A" }, { dia: H, tipo: "historia", n: 2, tema: "Escribí ZAPAS", palabra: "ZAPAS" }, { dia: M, tipo: "historia", n: 1, tema: "B" }, { dia: M, tipo: "historia", n: 2, tema: "Escribí CUPO", palabra: "CUPO" }]);
+  const r3 = await C.replanificar(e3, { principal: [{ tema: "Remeras vintage" }, { tema: "Escribí REMERAS", palabra: "REMERAS" }] }, { dia: H }), m3 = (await C.planEntre(e3, M, M)).sort((a, b) => a.n - b.n).map((x) => x.tema);
+  chk("cierre viejo no se pasa si mañana ya tiene cierre", r3.sacadas.length === 1 && r3.sacadas[0].tema === "Escribí ZAPAS" && m3.join() === "B,A,Escribí CUPO" && /No las paso/.test(C.textoReplan(r3)));
   chk("hay para deshacer", !!(await C.hayDeshacer(e2)) && C.pideDeshacer("deshacé") && C.pideDeshacer("volvé atrás") && !C.pideDeshacer("deshacé la historia 2 y poné otra"));
   const d = await C.deshacer(e2), vuelta = await C.planEntre(e2, H, "2026-12-20");
   chk("deshacer deja todo como estaba", d.ok && vuelta.length === 12 && vuelta.find((x) => x.id === `${H}|principal|historia|2`).tema === "Ropa y zapatillas" && !(await C.hayDeshacer(e2)));
   // "pasá lo que no subí a mañana"
   chk("detecta arrastrar", C.pideArrastrar("pasá lo que no subí a mañana") && C.pideArrastrar("las que quedaron pendientes pasalas a mañana") && !C.pideArrastrar("qué historias subo mañana"));
   const a = await C.arrastrar(e2, { dia: H, cuentas: ["principal"] }), tras = await C.planEntre(e2, H, "2026-12-20");
-  chk("arrastrar mueve solo lo pendiente no fijo", a.ok && a.movidas.filter((m) => m.de === H).length === 3 && tras.filter((x) => x.dia === H && x.cuenta === "principal").map((x) => x.tema).sort().join() === "Prueba real,Toque fácil");
+  chk("arrastrar mueve solo lo pendiente no fijo", a.ok && a.movidas.length + a.sacadas.length === 3 && tras.filter((x) => x.dia === H && x.cuenta === "principal").map((x) => x.tema).sort().join() === "Prueba real,Toque fácil");
   const req = { method: "GET" }, g = await C.apiContenido(e2, req, new URL("https://x/p?desde=" + H + "&hasta=2026-12-22"), {}, "m");
   chk("la API avisa que se puede deshacer", !!g.deshacer);
   const f = await C.apiContenido(e2, { method: "POST" }, new URL("https://x/p"), { accion: "fijo", id: `${M}|principal|historia|1`, fijo: true }, "m");

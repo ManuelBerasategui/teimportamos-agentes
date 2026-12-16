@@ -652,7 +652,7 @@ $("#cfGuardar").onclick = function () {
   api("contenido", { accion: "guardar", items: [it] }).then(function (r) { if (r.ok) $("#contForm").hidden = true; contRes(r); });
 };
 $("#contDes").onclick = function () { if (confirm("¿Volver el plan a como estaba antes del último cambio?")) api("contenido", { accion: "deshacer" }).then(function (r) { toast(r.ok ? "Listo, volvió como estaba" : (r.error || "No pude")); cargarCont(); }); };
-$("#contArr").onclick = function () { api("contenido", { accion: "arrastrar", dia: contHoy(), cuenta: CONT_C }).then(function (r) { toast(r.ok ? "Pasé " + r.movidas.filter(function (m) { return m.de === contHoy(); }).length + " a mañana" : "No hay nada pendiente de hoy para pasar"); cargarCont(); }); };
+$("#contArr").onclick = function () { api("contenido", { accion: "arrastrar", dia: contHoy(), cuenta: CONT_C }).then(function (r) { toast(r.ok ? "Pasé " + r.movidas.length + " a mañana" + (r.sacadas && r.sacadas.length ? " (" + r.sacadas.length + " cierres no, mañana ya tiene el suyo)" : "") : "No hay nada pendiente de hoy para pasar"); cargarCont(); }); };
 $("#contConf").onclick = function () { api("contenido", { accion: "confirmar", semana: CONT.desde }).then(function (r) { toast("Propuesta confirmada"); contRes(r); }); };
 function fechaHoraM(ts) { return ts ? new Date(ts).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-"; }
 var CAND_ESTADO = { ganador: ["ok", "Ganador"], no_da: ["warn", "No da el margen"], falta_dato: ["warn", "Falta un dato"], buscando: ["", "Buscando en 1688"], sin_proveedor: ["warn", "Sin proveedor en 1688"], en_cola: ["", "Pasa ML · en cola para 1688"], observando: ["", "Observando"] };
