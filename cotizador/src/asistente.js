@@ -518,6 +518,7 @@ Respondé SOLO JSON: {"nuevas":[{"texto":"...","detalle":"contexto útil o vací
 async function atender(env, iaJSON, upd) {
   const msg = upd.message || upd.edited_message; if (!msg?.chat) return;
   const chat = String(msg.chat.id);
+  if (/^\/start [0-9a-f]{24}$/.test(msg.text || "") && await (await import("./informe-auto.js")).conectarConCodigo(env, chat, msg.text)) return;
   // para que "Conectar Telegram" del panel siga andando con el webhook activo
   try { const u = JSON.parse((await kvGet(env, "tg_updates")) || "[]").filter((x) => String(x.message.chat.id) !== chat); u.push({ message: { chat: msg.chat } }); await kvPut(env, "tg_updates", JSON.stringify(u.slice(-10))); } catch {}
   const quien = (await chatsConocidos(env))[chat];

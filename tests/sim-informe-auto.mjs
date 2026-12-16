@@ -21,7 +21,7 @@ async function base() {
   for (let k = 0; k < 11; k++) db.prepare("INSERT INTO ig_posts (id,tipo,ts,alcance) VALUES (?,'REELS',?,1000)").run("r" + k, k < 8 ? ini + D + k : ini - 3 * D + k);
   return { db, env };
 }
-let tg = [], falla = false; globalThis.fetch = async (u, o) => { const m = String(u).split("/").pop(), b = o?.body ? JSON.parse(o.body) : {}; if (!String(u).includes("api.telegram.org")) return new Response("{}"); tg.push({ m, ...b }); return Response.json({ ok: !falla, result: m === "getWebhookInfo" ? { url: "" } : {} }); };
+let tg = [], falla = false; globalThis.fetch = async (u, o) => { const m = String(u).split("/").pop(), b = o?.body ? JSON.parse(o.body) : {}; if (!String(u).includes("api.telegram.org")) return new Response("{}"); tg.push({ m, ...b }); return Response.json({ ok: !falla, result: m === "getWebhookInfo" ? { url: "" } : m === "getMe" ? { username: "ti_bot" } : {} }); };
 const msgs = () => tg.filter((x) => x.m === "sendMessage");
 const buena = { funciono: "Entraron 14 chats nuevos contra 12 de la semana anterior", fallo: "No hubo ventas cargadas en la semana", acciones: [{ que: "Grabar 2 reels de mallas", area: "redes" }, { que: "Contestar primero a los que pidieron mallas", area: "ventas" }], cupos: ["Malla", "drones"], grupos: ["termo"], metas: { reels: 9, ventas: 5000, resp_min: 3 } };
 
@@ -75,6 +75,18 @@ for (let k = 0; k < 4; k++) db.prepare("INSERT INTO ig_posts (id,tipo,ts,alcance
 chk("a mitad de semana no manda nada", (await S.cronSemana(env, dom + 3 * D, ia, "https://x")) === "" && !msgs().length);
 await S.cronSemana(env, dom + 7 * D + H, ia, "https://x");
 chk("el domingo manda solo el de esa semana, comparado con la anterior", msgs().filter((x) => /^📊/.test(x.text)).length === 1 && /13\/12 al 19\/12/.test(msgs()[0].text) && /Reels en Instagram: 4 \(antes 8\)/.test(msgs()[0].text) && msgs().every((x) => x.chat_id === "100"));
+
+// A mano desde el panel: conectarse y mandarlo ya a todos
+({ db, env } = await base()); tg = []; const panel = async (b, q = "felipe") => (await apiTablero(env, { method: "POST", json: async () => b }, new URL("https://x/panel/p/api/semana"), q, ia)).json();
+const lk = await panel({ accion: "conectar" }), cod = lk.url.split("start=")[1];
+chk("link propio para conectarse", /^https:\/\/t\.me\/ti_bot\?start=[0-9a-f]{24}$/.test(lk.url));
+await escribir("/start " + "0".repeat(24), 300); chk("un código inventado no conecta", !kv("telegram_chat:felipe"));
+await escribir("/start " + cod, 300); chk("el código conecta a quien lo pidió", String(kv("telegram_chat:felipe")) === "300" && /Listo felipe/.test(msgs()[0].text) && !kv("tg_codigo:" + cod));
+await escribir("/start " + cod, 400); chk("el código sirve una sola vez", String(kv("telegram_chat:felipe")) === "300");
+tg = []; const pv = await panel({ accion: "publicar", semana: SEM });
+chk("a mano le llega a todos los conectados", pv.ok && pv.chats === 3 && ["100", "200", "300"].every((c) => msgs().filter((x) => String(x.chat_id) === c && /^📊/.test(x.text)).length === 1));
+tg = []; await S.cronSemana(env, dom + 7 * D + H, ia, "https://x");
+chk("y el domingo sale igual el de la semana nueva, al predeterminado", msgs().length > 0 && /13\/12 al 19\/12/.test(msgs()[0].text) && msgs().every((x) => x.chat_id === "100"));
 
 // 3) La IA controlada
 ({ db, env } = await base()); tg = []; prompts = []; let v = 0;

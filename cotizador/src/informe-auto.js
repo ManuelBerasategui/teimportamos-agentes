@@ -162,7 +162,7 @@ const BASE = "https://cotizador.berasateguimanuel07.workers.dev";
 const pruebasDe = async (env, semana) => (await import("./mensajes.js")).resumenPruebas(env, inicioSemana(semana) + 8 * 3600e3).catch(() => ({ cerradas: [], enCurso: "" }));
 
 // Arma, analiza, aprueba y manda. Lo que haya escrito una persona no se toca. reserva: si la IA no responde, sale con los números
-export async function publicar(env, iaJSON, { semana, ahora = Date.now(), base = BASE, reserva = false, reenviar = false }) {
+export async function publicar(env, iaJSON, { semana, ahora = Date.now(), base = BASE, reserva = false, reenviar = false, todos = false }) {
   base = base || BASE;
   if (!(await verInforme(env, semana, ahora)).informe) await armarInforme(env, { semana, ahora });
   let inf = (await verInforme(env, semana, ahora)).informe;
@@ -183,11 +183,38 @@ export async function publicar(env, iaJSON, { semana, ahora = Date.now(), base =
   const quien = {}, chats = {};
   for (const ar of Object.keys(AREAS)) { const q = await encargado(env, ar), c = await chatDe(env, q); if (c) { quien[ar] = q; chats[ar] = c; } }
   const texto = textoInforme(inf, pruebas, base);
+  if (todos) {   // a mano desde el panel: a todos los que conectaron su Telegram
+    const l = [...new Set([general, ...(await env.DB.prepare("SELECT v FROM kv WHERE k>='telegram_chat:' AND k<'telegram_chat;'").all()).results.map((x) => x.v)].filter(Boolean).map(String))];
+    let n = 0;
+    for (const c of l) if (await mandar(env, c, { text: texto })) { n++; for (const ar of Object.keys(AREAS)) { const m = mensajeArea(ar, inf); if (m) await mandar(env, c, m); } }
+    if (n && semana > ((await kvGet(env, "sem_enviado")) || "")) await kvPut(env, "sem_enviado", semana);
+    return n ? { enviado: true, chats: n } : { enviado: false, motivo: "El informe quedó hecho, pero el bot no pudo mandarlo. Probá de nuevo en un rato" };
+  }
   if (!(await mandar(env, general, { text: texto }))) return { enviado: false, motivo: "El informe quedó hecho, pero el bot no pudo mandarlo. Probá de nuevo en un rato" };
   if (semana > ((await kvGet(env, "sem_enviado")) || "")) await kvPut(env, "sem_enviado", semana);   // desde acá no se repite
   for (const c of new Set(Object.values(chats).filter((x) => String(x) !== String(general)))) await mandar(env, c, { text: texto });
   for (const ar of Object.keys(AREAS)) { const m = mensajeArea(ar, inf, quien[ar]); if (m) await mandar(env, chats[ar] || general, m); }
   return { enviado: true };
+}
+
+// Conectar el Telegram de quien está en el panel con un link propio de un solo uso (vence a los 15 minutos)
+export async function linkConectar(env, quien, base = BASE) {
+  const bot = (await tg(env, "getMe", {}))?.result?.username;
+  if (!quien || !bot) throw new Error("No pude hablar con el bot. Probá de nuevo en un rato");
+  await asegurarBotones(env, base);
+  const cod = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("DELETE FROM kv WHERE k>='tg_codigo:' AND k<'tg_codigo;'").run();
+  await kvPut(env, "tg_codigo:" + cod, JSON.stringify({ quien, ts: Date.now() }));
+  return `https://t.me/${bot}?start=${cod}`;
+}
+export async function conectarConCodigo(env, chat, texto) {
+  const cod = (String(texto).match(/^\/start ([0-9a-f]{24})$/) || [])[1]; if (!cod) return false;
+  let x = null; try { x = JSON.parse(await kvGet(env, "tg_codigo:" + cod)); } catch {}
+  await env.DB.prepare("DELETE FROM kv WHERE k=?").bind("tg_codigo:" + cod).run();
+  if (!x || Date.now() - x.ts > 15 * 60e3) { await mandar(env, chat, { text: "Ese link venció. Volvé al panel, pestaña Semana, y tocá de nuevo \"Recibirlo yo también\"." }); return true; }
+  await kvPut(env, "telegram_chat:" + x.quien, chat);
+  await mandar(env, chat, { text: `Listo ${x.quien}, quedaste conectado. Escribí "informe" para ver el último o "objetivos" para cambiarlos.` });
+  return true;
 }
 
 // Los objetivos que valen son los del último informe cerrado

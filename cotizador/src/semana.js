@@ -266,7 +266,8 @@ export async function apiSemana(env, req, url, body, quien, iaJSON = null) {
     if (semanaDe(inicioSemana(semana)) !== semana) throw new Error("La semana tiene que empezar un domingo");
     if (semana > semanaCerrada()) throw new Error("Esa semana todavía no terminó");
     if (b.accion === "armar") { await armarInforme(env, { semana }); return { ok: true, ...(await verInforme(env, semana)) }; }
-    if (b.accion === "publicar") { const p = await (await import("./informe-auto.js")).publicar(env, iaJSON, { semana, reserva: true, reenviar: true }); return { ok: true, aviso: p.enviado ? "" : p.motivo, ...(await verInforme(env, semana)) }; }
+    if (b.accion === "conectar") return { ok: true, url: await (await import("./informe-auto.js")).linkConectar(env, quien) };
+    if (b.accion === "publicar") { const p = await (await import("./informe-auto.js")).publicar(env, iaJSON, { semana, reserva: true, reenviar: true, todos: true }); return { ok: true, aviso: p.enviado ? "" : p.motivo, chats: p.chats || 0, ...(await verInforme(env, semana)) }; }
     await preparar(env);
     const x = await fila(env, semana);
     if (!x) throw new Error("Primero hay que armar el informe");
