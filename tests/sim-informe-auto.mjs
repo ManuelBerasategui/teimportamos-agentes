@@ -104,5 +104,25 @@ await S.cronSemana(env, dom, ia, "https://x"); chk("lo que escribió una persona
 tg = []; const r = await (await apiTablero(env, { method: "POST", json: async () => ({ accion: "publicar", semana: SEM }) }, new URL("https://x/panel/p/api/semana"), "felipe", ia)).json(); chk("desde el panel se puede mandar de nuevo", r.ok && msgs().length >= 1);
 chk("números con miles, coma y fechas", !I.inventados("1.250 vistas, 15,5 min, 3 reels, semana del 06/12", { a: 1250, b: 15.5, s: "06/12" }).length && I.inventados("subió 23%", { a: 5 }).join() === "23");
 chk("el mensaje entra en Telegram", I.textoInforme({ ...inf, avisos: Array(80).fill("un aviso bastante largo para llenar el mensaje entero") }, { cerradas: [], enCurso: "" }, "https://x").length <= 4000);
+
+// 4) "mostrame los chats cotizados"
+({ db, env } = await base()); tg = []; ia = async () => buena; const i0 = S.inicioSemana(SEM);
+const cot = (id, conv, ts, dato) => db.prepare("INSERT INTO w_hito (id,conv,tipo,ts,dato) VALUES (?,?,'cotizacion',?,?)").run(id, conv, ts, dato);
+db.prepare("INSERT INTO w_conv (conv,nombre,grupo) VALUES ('5491122223333','Carla',0)").run();
+cot("q1", "5491122223333", i0 + D + H, "100 mallas"); cot("q2", "5491122223333", i0 + 2 * D, "50 termos"); cot("q3", "5491144445555", i0 + 3 * D, "drones"); cot("q4", "5491166667777", i0 - H, "de otra semana"); cot("q5", "5491188889999", i0 + 7 * D + H, "semana siguiente");
+db.prepare("INSERT INTO kv (k,v) VALUES ('lector_caidas',?)").run(JSON.stringify([{ desde: i0 + D + 5 * H, hasta: i0 + 3 * D }]));
+await S.cronSemana(env, dom, ia, "https://x");
+chk("el informe avisa cómo ver la lista", /escribí "chats cotizados"/.test(msgs()[0].text));
+const lst = await escribir("Mostrame los chats cotizados");
+chk("lista los mismos que contó el informe", (await S.verInforme(env, SEM, dom)).informe.filas.find((x) => x.k === "cotizados").valor === 2 && /\n2 chats\./.test(lst) && !/El informe contó/.test(lst) && !/otra semana|semana siguiente/.test(lst));
+chk("cada uno con nombre, número y producto, sin repetir", /1\. Carla \(\+5491122223333\) · 100 mallas · 2 cotizaciones/.test(lst) && /2\. \+5491144445555 · drones/.test(lst));
+chk("dice qué días leyó y cuáles no", /Lunes 07\/12: 🟠 lector caído parte del día, 14 chats leídos/.test(lst) && /Domingo 06\/12: 🔴 no se leyó/.test(lst) && /pueden faltar/.test(lst));
+chk("se puede pedir de varias formas", (await Promise.all(["chats cotizados", "cotizaciones", "pasame la lista de cotizaciones que tuvo en cuenta para hacer el analisis", "mostrame los chats que se cotizaron", "mostrame las cotizaciones del informe"].map((x) => I.chatsCotizados(env, x)))).every((x) => x?.length));
+chk("una tarea no dispara la lista", (await Promise.all(["hacer las cotizaciones de juan", "mandar cotizaciones a los clientes", "cotizaciones de zapatillas para maria"].map((x) => I.chatsCotizados(env, x)))).every((x) => x === null));
+chk("la semana en curso", /semana en curso/.test((await I.chatsCotizados(env, "chats cotizados esta semana", i0 + 8 * D)).join()) && /semana siguiente/.test((await I.chatsCotizados(env, "chats cotizados esta semana", i0 + 8 * D)).join()));
+chk("un desconocido no la ve", !/Carla/.test(await escribir("mostrame los chats cotizados", 999)));
+for (let k = 0; k < 120; k++) cot("z" + k, "54933000" + (10000 + k), i0 + 4 * D + k, "producto con un nombre bastante largo para llenar el mensaje entero");
+const largo = await I.chatsCotizados(env, "chats cotizados", dom);
+chk("si es larga la parte sin perder ninguno y avisa que cambió", largo.length > 1 && largo.every((x) => x.length <= 4000) && /\n122\. /.test(largo.join("\n")) && /El informe contó 2/.test(largo[0]));
 console.log(`sim-informe-auto: ${ok} ok, ${mal} fallas`);
 if (mal) process.exitCode = 1;

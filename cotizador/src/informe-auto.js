@@ -6,6 +6,7 @@
 // Los objetivos se cambian desde Telegram con botones o escribiendo "objetivo reels 15". Todo va al Telegram predeterminado.
 // ============================================================================
 import { INDICADORES, armarInforme, verInforme, proponerMetas, guardarMemoria, inicioSemana } from "./semana.js";
+import { semanaDe } from "./medidores.js";
 
 const AR = 3 * 3600e3, DIA = 86400e3;
 const kvGet = async (env, k) => (await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(k).first().catch(() => null))?.v ?? null;
@@ -121,7 +122,7 @@ export function textoInforme(inf, pruebas, base = "") {
     if (l.length) L.push("", ar.que.toUpperCase(), ...l);
   }
   if (inf.avisos?.length) L.push("", ...inf.avisos.map((x) => "Aviso: " + x));
-  const pie = `\n\n${a.auto === "ia" ? "Lo analizó la IA sola. " : a.auto ? "La IA no respondió: sale solo con los números. " : ""}Para corregirlo: ${base}/panel#sem`;
+  const pie = `\n\n${a.auto === "ia" ? "Lo analizó la IA sola. " : a.auto ? "La IA no respondió: sale solo con los números. " : ""}Para corregirlo: ${base}/panel#sem\nPara ver qué chats contó como cotizados, escribí "chats cotizados".`;
   return L.join("\n").slice(0, 4000 - pie.length) + pie;
 }
 
@@ -268,4 +269,38 @@ export async function comandoSemana(env, chat, t) {
   if (!cual || !(n >= 1 && n <= 1e7)) return `No entendí qué objetivo cambiar. Escribilo así: "objetivo reels 15". Se pueden cambiar: ${CON_META.map((k) => NOMBRE[k].toLowerCase()).join(", ")}.`;
   await ponerMeta(env, inf.semana, cual, Math.round(n));
   return `Listo. Objetivo de esta semana, ${NOMBRE[cual].toLowerCase()}: ${num(Math.round(n))} (antes ${num(inf.metas[cual])}).`;
+}
+
+// ---------- "mostrame los chats cotizados": los mismos que cuenta el informe, uno por uno, y qué días leyó el lector ----------
+// Sirve para saber por qué falta uno: si ese día no se leyó WhatsApp, o si se leyó y no figura.
+const RE_COTIZADOS = /^\/?(?:(?:che|mostra(?:me|nos)?|muestra(?:me)?|pasa(?:me)?|dame|decime|ver|quiero ver|cuales (?:son|fueron))\s+)*(?:(?:la )?lista de\s+)?(?:(?:los|las)\s+)?(?:(?:chats?|clientes)\s+(?:que\s+(?:se\s+)?)?cotiza(?:dos|ron|mos)|cotizados|cotizaciones)(\s+(?:(?:de|en)\s+)?esta semana|\s+(?:de )?la semana(?: pasada)?|\s+del (?:informe|analisis)|\s+que (?:tuvo|tuviste|tuvieron|se tuvieron) en cuenta.*)?\s*[.!?]*$/;
+export async function chatsCotizados(env, t, ahora = Date.now()) {
+  const m = String(t).match(RE_COTIZADOS); if (!m) return null;
+  const inf = /esta semana/.test(m[1] || "") ? null : await vigente(env), actual = semanaDe(ahora), semana = inf?.semana || actual;
+  const desde = inicioSemana(semana), hasta = desde + 7 * DIA, todas = async (sql, ...b) => (await env.DB.prepare(sql).bind(...b).all()).results || [];
+  // Misma condición que "Chats cotizados" en medirSemana: si cambia una, cambia la otra
+  const hitos = await todas("SELECT h.conv, h.ts, h.dato, c.nombre, c.producto FROM w_hito h LEFT JOIN w_conv c ON c.conv=h.conv WHERE h.tipo='cotizacion' AND h.ts>=? AND h.ts<? ORDER BY h.ts", desde, hasta);
+  const leidos = new Map((await todas(`SELECT CAST((ts-${desde})/${DIA} AS INTEGER) d, COUNT(DISTINCT conv) n FROM w_msg WHERE grupo=0 AND ts>=? AND ts<? GROUP BY d`, desde, hasta)).map((x) => [x.d, x.n]));
+  let caidas = []; try { caidas = JSON.parse((await kvGet(env, "lector_caidas")) || "[]"); } catch {}
+  const chats = new Map();
+  for (const h of hitos) { const c = chats.get(h.conv); if (c) c.n++; else chats.set(h.conv, { ...h, n: 1 }); }
+  const L = [`📋 CHATS COTIZADOS del ${rango(semana)}${semana === actual ? " (semana en curso)" : ""}`, `${chats.size} ${chats.size === 1 ? "chat" : "chats"}. Cada uno aparece una vez, el día de su primera cotización.`];
+  const contado = inf?.filas.find((x) => x.k === "cotizados")?.valor;
+  if (inf && contado == null) L.push("El informe salió sin este dato porque no había mensajes leídos.");
+  else if (inf && contado !== chats.size) L.push(`El informe contó ${contado}: la lista cambió porque después se revisaron los chats o entraron mensajes atrasados.`);
+  let i = 0, conFallas = false;
+  for (let d = 0; d < 7 && desde + d * DIA <= ahora; d++) {
+    const a = desde + d * DIA, b = a + DIA, n = leidos.get(d) || 0, caido = caidas.some((c) => c.desde < b && (c.hasta || ahora) > a);
+    if (!n || caido) conFallas = true;
+    L.push("", `${["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d]} ${diaMes(a)}: ${!n ? "🔴 no se leyó ningún chat" : `${caido ? "🟠 lector caído parte del día, " : ""}${n} ${n === 1 ? "chat leído" : "chats leídos"}`}`);
+    for (const c of [...chats.values()].filter((x) => x.ts >= a && x.ts < b)) {
+      const tel = /^\d{8,16}$/.test(c.conv) ? "+" + c.conv : "", que = corto(c.dato || c.producto, 70);
+      L.push(`${++i}. ${corto(c.nombre, 40) || tel || c.conv}${c.nombre && tel ? ` (${tel})` : ""}${que ? ` · ${que}` : ""}${c.n > 1 ? ` · ${c.n} cotizaciones` : ""}`);
+    }
+  }
+  L.push("", conFallas ? "En los días con 🔴 o 🟠 pueden faltar cotizaciones porque el lector no leyó WhatsApp." : "El lector leyó WhatsApp todos los días.",
+    "Si falta un chat de un día que sí se leyó, puede ser que no se haya cotizado por este WhatsApp o que el sistema no lo haya reconocido como cotización. Conviene abrir el chat antes de sacar conclusiones.");
+  const partes = [""];   // Telegram corta en 4.000
+  for (const l of L) { if (partes.at(-1).length + l.length > 3800) partes.push(""); partes[partes.length - 1] += l + "\n"; }
+  return partes.map((x) => x.trim()).filter(Boolean);
 }
