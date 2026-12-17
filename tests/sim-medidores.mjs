@@ -40,6 +40,21 @@ msg("444", 0, "mmm y las otras", ahora - 1 * H);
 chk("la IA decide los dudosos", (await M.clasificarDudosos(env, async () => ({ r: [{ n: 1, espera: false }] }), ahora)) === 1);
 chk("el dudoso descartado ya no figura esperando", (await M.respuestas(env, 7, ahora)).whatsapp.esperando === 1);
 
+// ---------- Cupo de D1: leer solo lo reciente, nunca la tabla entera ----------
+{
+  const { medirSemana } = await import("../cotizador/src/semana.js"), vistas = [];
+  const espia = { ...env, DB: { ...env.DB, prepare: (s) => { vistas.push(s); return env.DB.prepare(s); } } };
+  await M.clasificarDudosos(espia, async () => ({ r: [] }), ahora);
+  await medirSemana(espia, "2026-12-07", ahora);
+  const q = vistas.filter((s) => /FROM w_msg m .*ORDER BY m\.conv, m\.ts/.test(s));
+  const plan = (s) => db.prepare("EXPLAIN QUERY PLAN " + s).all(...Array((s.match(/\?/g) || []).length).fill(1)).map((x) => x.detail).join(" / ");
+  chk("tiempos de respuesta y Semana usan el índice de privados", q.length === 2 && q.every((s) => /SEARCH m USING INDEX w_msg_priv/.test(plan(s))));
+  const antes = JSON.stringify((await M.respuestas(env, 7, ahora)).whatsapp);
+  db.exec("DROP INDEX w_msg_priv");
+  chk("sin el índice da lo mismo", antes === JSON.stringify((await M.respuestas(env, 7, ahora)).whatsapp));
+  db.exec("CREATE INDEX w_msg_priv ON w_msg(ts) WHERE grupo=0 AND hist=0");
+}
+
 // ---------- Grupos ----------
 db.prepare("INSERT INTO w_conv (conv,nombre,grupo) VALUES ('g1@g.us','Mayoristas 1',1),('g2@g.us','Mayoristas 2',1)").run();
 const s1 = msg("g1@g.us", 1, "Abrimos cupo de mallas deportivas", ahora - 20 * H, 1);

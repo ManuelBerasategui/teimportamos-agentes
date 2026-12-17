@@ -53,8 +53,10 @@ export async function medirSemana(env, semana, ahora = Date.now()) {
   const leer = (sql, ...b) => todas(env, sql, ...b).catch(() => null);
   const uno = async (sql, ...b) => (await leer(sql, ...b))?.[0]?.n ?? null;
   const tope = Math.min(ahora, hasta + MEDIDA.maxHoras * HORA);   // lo del sábado a la noche se contesta el domingo o el lunes
+  // INDEXED BY: sin eso, por el ORDER BY conv, D1 recorre la tabla entera
+  const privados = (indice) => leer("SELECT m.id, m.conv, m.yo, m.texto, m.ts FROM w_msg m " + indice + " LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.ts<? AND m.grupo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.conv, m.ts LIMIT 40000", desde, tope);
   const [msgs, seg, chats, cot, ventas, hist, histDesde, ig, tt, ttUlt, caidasTxt, pl] = await Promise.all([
-    leer("SELECT m.id, m.conv, m.yo, m.texto, m.ts FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.ts<? AND m.grupo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.conv, m.ts LIMIT 40000", desde, tope),
+    privados("INDEXED BY w_msg_priv").then((r) => r ?? privados("")),
     leer("SELECT COUNT(*) dias, SUM(valor) n FROM obj_dia WHERE clave='seg:total' AND dia>=? AND dia<?", semana, sumarDias(semana, 7)),
     uno("SELECT COUNT(*) n FROM w_conv WHERE grupo=0 AND COALESCE(prov,0)=0 AND primer_ts>=? AND primer_ts<?", desde, hasta),
     uno("SELECT COUNT(DISTINCT conv) n FROM w_hito WHERE tipo='cotizacion' AND ts>=? AND ts<?", desde, hasta),

@@ -80,7 +80,9 @@ async function veredictos(env, desde) {
   return new Map((await todas(env, "SELECT id, mide FROM w_crit WHERE ts>=?", desde)).map((x) => [x.id, !!x.mide]));
 }
 async function mensajesWA(env, desde) {
-  return todas(env, "SELECT m.id, m.conv, m.yo, m.texto, m.ts, c.nombre FROM w_msg m LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.conv, m.ts LIMIT 30000", desde).catch(() => []);
+  // INDEXED BY: sin eso, por el ORDER BY conv, D1 recorría la tabla entera (80.000 filas cada 15 minutos: más que el cupo del día)
+  const q = (indice) => todas(env, "SELECT m.id, m.conv, m.yo, m.texto, m.ts, c.nombre FROM w_msg m " + indice + " LEFT JOIN w_conv c ON c.conv=m.conv WHERE m.ts>=? AND m.grupo=0 AND m.hist=0 AND COALESCE(c.prov,0)=0 ORDER BY m.conv, m.ts LIMIT 30000", desde);
+  return q("INDEXED BY w_msg_priv").catch(() => q("")).catch(() => []);
 }
 async function mensajesIG(env, desde) {
   return todas(env, "SELECT id, conv, yo, texto, ts, usuario AS nombre FROM ig_msg WHERE ts>=? ORDER BY conv, ts LIMIT 10000", desde).catch(() => []);
